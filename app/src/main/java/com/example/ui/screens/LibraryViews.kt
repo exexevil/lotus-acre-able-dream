@@ -1,0 +1,1079 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.HomeSection
+import com.example.data.MixKind
+import com.example.data.MusicSheet
+import com.example.data.Screen
+import com.example.data.SortKey
+import com.example.data.Track
+import com.example.data.ViewMode
+import com.example.data.addedTracks
+import com.example.data.continueTracks
+import com.example.data.filterTracks
+import com.example.data.formatClock
+import com.example.data.greeting
+import com.example.data.groupAlbums
+import com.example.data.groupArtists
+import com.example.data.groupFolders
+import com.example.data.mostTracks
+import com.example.data.recentTracks
+import com.example.data.searchLibrary
+import com.example.data.sortTracks
+import com.example.ui.VelourUiState
+import com.example.ui.VelourViewModel
+import com.example.ui.components.ArtImage
+import com.example.ui.components.CollectionCard
+import com.example.ui.components.EmptyLine
+import com.example.ui.components.LibraryHeader
+import com.example.ui.components.SectionTitle
+import com.example.ui.components.SongCard
+import com.example.ui.components.TrackRow
+import com.example.ui.components.VelourIconButton
+import com.example.ui.theme.Velour
+
+@Composable
+fun LibraryScreenContent(
+    state: VelourUiState,
+    vm: VelourViewModel,
+    onPickFiles: () -> Unit,
+    onPickFolder: () -> Unit,
+) {
+    val visibleTracks = remember(state.tracks, state.settings.minDuration, state.settings.hiddenFolders) {
+        filterTracks(state.tracks, state.settings.minDuration, state.settings.hiddenFolders)
+    }
+
+    when (val screen = state.screen) {
+        is Screen.Home -> HomeView(visibleTracks, state, vm, onPickFiles)
+        is Screen.Songs -> {
+            val sorted = remember(visibleTracks, state.settings.sort, state.settings.sortDir) {
+                sortTracks(visibleTracks, state.settings.sort, state.settings.sortDir)
+            }
+            TrackBrowser("Songs", sorted, showBack = false, state, vm, onPickFiles)
+        }
+        is Screen.Mix -> {
+            val list = remember(visibleTracks, screen.mix) {
+                when (screen.mix) {
+                    MixKind.RECENT -> recentTracks(visibleTracks)
+                    MixKind.ADDED -> addedTracks(visibleTracks)
+                    MixKind.MOST -> mostTracks(visibleTracks)
+                    MixKind.CONTINUE -> continueTracks(visibleTracks)
+                }
+            }
+            TrackBrowser(screen.mix.title, list, showBack = true, state, vm, onPickFiles)
+        }
+        is Screen.Favorites -> {
+            val favs = remember(visibleTracks) { visibleTracks.filter { it.favorite } }
+            TrackBrowser("Favorites", favs, showBack = true, state, vm, onPickFiles)
+        }
+        is Screen.Albums -> AlbumsView(visibleTracks, state, vm, onPickFiles)
+        is Screen.Album -> {
+            val list = remember(visibleTracks, screen.album, screen.artist) {
+                visibleTracks.filter { it.album == screen.album && it.artist == screen.artist }
+                    .sortedWith(compareBy<Track> { it.trackNo ?: 999 }.thenBy { it.title.lowercase() })
+            }
+            TrackBrowser(screen.album, list, showBack = true, state, vm, onPickFiles)
+        }
+        is Screen.Artists -> ArtistsView(visibleTracks, state, vm, onPickFiles)
+        is Screen.Artist -> {
+            val list = remember(visibleTracks, screen.artist) {
+                sortTracks(visibleTracks.filter { it.artist == screen.artist }, SortKey.ALBUM, state.settings.sortDir)
+            }
+            TrackBrowser(screen.artist, list, showBack = true, state, vm, onPickFiles)
+        }
+        is Screen.Folders -> FoldersView(state, vm, onPickFiles)
+        is Screen.Folder -> {
+            val list = remember(visibleTracks, screen.folder) {
+                visibleTracks.filter { it.folder == screen.folder }
+            }
+            TrackBrowser(screen.folder, list, showBack = true, state, vm, onPickFiles)
+        }
+        is Screen.Playlists -> PlaylistsView(state, vm, onPickFiles)
+        is Screen.PlaylistDetail -> PlaylistDetailView(screen.id, state, vm, onPickFiles)
+        is Screen.Search -> SearchView(visibleTracks, state, vm)
+        is Screen.SettingsHome -> SettingsHomeView(vm)
+        is Screen.SettingsDetail -> SettingsDetailView(screen.page, state, vm, onPickFiles, onPickFolder)
+    }
+}
+
+@Composable
+private fun HomeView(
+    tracks: List<Track>,
+    state: VelourUiState,
+    vm: VelourViewModel,
+    onPickFiles: () -> Unit,
+) {
+    val t = Velour.tokens
+    val albums = remember(tracks) { groupAlbums(tracks).take(12) }
+    val artists = remember(tracks) { groupArtists(tracks).take(12) }
+    val cont = remember(tracks) { continueTracks(tracks) }
+    val recent = remember(tracks) { recentTracks(tracks).take(8) }
+    val added = remember(tracks) { addedTracks(tracks).take(8) }
+    val most = remember(tracks) { mostTracks(tracks).filter { it.playCount > 0 }.take(8) }
+    val favorites = remember(tracks) { tracks.filter { it.favorite }.take(8) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = t.pagePaddingX,
+            end = t.pagePaddingX,
+            top = 20.dp,
+            bottom = 28.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(t.stackGap),
+    ) {
+        item(key = "home-header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.listening_room).uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = t.muted,
+                    )
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.displayLarge.copy(fontStyle = FontStyle.Italic),
+                        color = t.fg,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = greeting(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = t.muted,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    VelourIconButton(
+                        contentDescription = stringResource(R.string.cd_add_music),
+                        onClick = onPickFiles,
+                        modifier = Modifier.testTag("home_add_button"),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(22.dp))
+                    }
+                    VelourIconButton(
+                        contentDescription = stringResource(R.string.cd_search),
+                        onClick = { vm.open(Screen.Search) },
+                        modifier = Modifier.testTag("home_search_button"),
+                    ) {
+                        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(21.dp))
+                    }
+                    VelourIconButton(
+                        contentDescription = stringResource(R.string.cd_settings),
+                        onClick = { vm.open(Screen.SettingsHome) },
+                        modifier = Modifier.testTag("home_settings_button"),
+                    ) {
+                        Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(21.dp))
+                    }
+                }
+            }
+        }
+
+        if (state.preparing != null) {
+            item(key = "preparing") {
+                Text(
+                    text = "Preparing ${state.preparing}…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = t.accent,
+                )
+            }
+        }
+
+        if (tracks.isEmpty() && state.preparing == null) {
+            item(key = "empty-room") {
+                val shape = RoundedCornerShape(t.cardRadius)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(t.panelColor)
+                        .border(1.dp, t.panelBorder, shape)
+                        .padding(20.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.room_is_quiet),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = t.fg,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.add_music_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = t.muted,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = onPickFiles,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = t.accent,
+                            contentColor = t.accentInk,
+                        ),
+                        shape = CircleShape,
+                    ) {
+                        Text(stringResource(R.string.add_music))
+                    }
+                }
+            }
+        }
+
+        items(state.settings.homeSections, key = { it.key }) { section ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+                when (section) {
+                    HomeSection.CONTINUE -> {
+                        SectionTitle("Continue listening", "See all") { vm.open(Screen.Mix(MixKind.CONTINUE)) }
+                        val first = cont.firstOrNull()
+                        if (first == null) {
+                            EmptyLine("Nothing in progress yet.")
+                        } else {
+                            val shape = RoundedCornerShape(t.cardRadius)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(shape)
+                                    .background(t.panelColor)
+                                    .border(1.dp, t.panelBorder, shape)
+                                    .clickable { vm.playIds(cont.map { it.id }, first.id) }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ArtImage(
+                                    path = first.artPath,
+                                    title = first.title,
+                                    revision = state.artRevision,
+                                    modifier = Modifier.size(64.dp),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(first.title, style = MaterialTheme.typography.bodyLarge, color = t.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(first.artist, style = MaterialTheme.typography.bodyMedium, color = t.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${formatClock(first.lastPosition)} in", style = MaterialTheme.typography.labelMedium, color = t.faint)
+                                }
+                            }
+                        }
+                    }
+
+                    HomeSection.RECENT -> {
+                        SectionTitle("Recently played", "See all") { vm.open(Screen.Mix(MixKind.RECENT)) }
+                        if (recent.isEmpty()) {
+                            EmptyLine("Songs you play will gather here.")
+                        } else {
+                            recent.forEach { track ->
+                                TrackRow(
+                                    track = track,
+                                    isCurrent = state.playback.trackId == track.id,
+                                    isPlaying = state.playback.playing,
+                                    selecting = state.selecting,
+                                    selected = track.id in state.selected,
+                                    artRevision = state.artRevision,
+                                    onPlay = { vm.playIds(recent.map { it.id }, track.id) },
+                                    onLongPress = { vm.toggleSelect(track.id) },
+                                    onMenu = { vm.setSheet(MusicSheet.TrackMenu(track.id)) },
+                                )
+                            }
+                        }
+                    }
+
+                    HomeSection.ADDED -> {
+                        SectionTitle("Recently added", "See all") { vm.open(Screen.Mix(MixKind.ADDED)) }
+                        if (added.isEmpty()) {
+                            EmptyLine("Add music and it will show up here.")
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                added.forEach { track ->
+                                    CollectionCard(
+                                        title = track.title,
+                                        subtitle = track.artist,
+                                        artPath = track.artPath,
+                                        artRevision = state.artRevision,
+                                        onClick = { vm.playIds(added.map { it.id }, track.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HomeSection.MOST -> {
+                        SectionTitle("Most played", "See all") { vm.open(Screen.Mix(MixKind.MOST)) }
+                        if (most.isEmpty()) {
+                            EmptyLine("Play counts will appear after you listen.")
+                        } else {
+                            most.forEach { track ->
+                                TrackRow(
+                                    track = track,
+                                    isCurrent = state.playback.trackId == track.id,
+                                    isPlaying = state.playback.playing,
+                                    selecting = state.selecting,
+                                    selected = track.id in state.selected,
+                                    artRevision = state.artRevision,
+                                    subtitle = "${track.playCount} plays",
+                                    onPlay = { vm.playIds(most.map { it.id }, track.id) },
+                                    onLongPress = { vm.toggleSelect(track.id) },
+                                    onMenu = { vm.setSheet(MusicSheet.TrackMenu(track.id)) },
+                                )
+                            }
+                        }
+                    }
+
+                    HomeSection.FAVORITES -> {
+                        SectionTitle("Favorites", "See all") { vm.open(Screen.Favorites) }
+                        if (favorites.isEmpty()) {
+                            EmptyLine("Heart a song and it stays here.")
+                        } else {
+                            favorites.forEach { track ->
+                                TrackRow(
+                                    track = track,
+                                    isCurrent = state.playback.trackId == track.id,
+                                    isPlaying = state.playback.playing,
+                                    selecting = state.selecting,
+                                    selected = track.id in state.selected,
+                                    artRevision = state.artRevision,
+                                    onPlay = { vm.playIds(favorites.map { it.id }, track.id) },
+                                    onLongPress = { vm.toggleSelect(track.id) },
+                                    onMenu = { vm.setSheet(MusicSheet.TrackMenu(track.id)) },
+                                )
+                            }
+                        }
+                    }
+
+                    HomeSection.PLAYLISTS -> {
+                        SectionTitle("Playlists", "See all") { vm.open(Screen.Playlists) }
+                        if (state.playlists.isEmpty()) {
+                            EmptyLine("No playlists yet.")
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                state.playlists.forEach { p ->
+                                    val firstTrack = state.tracks.firstOrNull { it.id == p.trackIds.firstOrNull() }
+                                    CollectionCard(
+                                        title = p.name,
+                                        subtitle = "${p.trackIds.size} songs",
+                                        artPath = firstTrack?.artPath,
+                                        artRevision = state.artRevision,
+                                        onClick = { vm.open(Screen.PlaylistDetail(p.id)) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HomeSection.ALBUMS -> {
+                        SectionTitle("Albums", "See all") { vm.open(Screen.Albums) }
+                        if (albums.isEmpty()) {
+                            EmptyLine("Albums appear after you add music.")
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                albums.forEach { album ->
+                                    CollectionCard(
+                                        title = album.album,
+                                        subtitle = album.artist,
+                                        artPath = album.tracks.firstOrNull()?.artPath,
+                                        artRevision = state.artRevision,
+                                        onClick = { vm.open(Screen.Album(album.album, album.artist)) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HomeSection.ARTISTS -> {
+                        SectionTitle("Artists", "See all") { vm.open(Screen.Artists) }
+                        if (artists.isEmpty()) {
+                            EmptyLine("Artists appear after you add music.")
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                artists.forEach { artist ->
+                                    CollectionCard(
+                                        title = artist.artist,
+                                        subtitle = "${artist.albums} albums",
+                                        artPath = artist.tracks.firstOrNull()?.artPath,
+                                        artRevision = state.artRevision,
+                                        onClick = { vm.open(Screen.Artist(artist.artist)) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackBrowser(
+    title: String,
+    tracks: List<Track>,
+    showBack: Boolean,
+    state: VelourUiState,
+    vm: VelourViewModel,
+    onPickFiles: () -> Unit,
+) {
+    val t = Velour.tokens
+    val ids = remember(tracks) { tracks.map { it.id } }
+    val cols = state.settings.gridColumns
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp),
+    ) {
+        item(key = "header") {
+            LibraryHeader(
+                title = title,
+                showBack = showBack,
+                onBack = vm::back,
+                onAdd = onPickFiles,
+                onSort = { vm.setSheet(MusicSheet.Sort) },
+                onSettings = { vm.open(Screen.SettingsHome) },
+            )
+        }
+        item(key = "controls") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = t.pagePaddingX)
+                    .padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TextButton(onClick = { vm.setSelecting(!state.selecting) }) {
+                    Text(if (state.selecting) "Done" else "Select", color = t.muted)
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(t.surface)
+                        .padding(3.dp),
+                ) {
+                    ModePill("List", state.settings.viewMode == ViewMode.LIST) {
+                        vm.patchSettings { it.copy(viewMode = ViewMode.LIST) }
+                    }
+                    ModePill("Cards", state.settings.viewMode == ViewMode.CARD) {
+                        vm.patchSettings { it.copy(viewMode = ViewMode.CARD) }
+                    }
+                }
+            }
+        }
+
+        if (tracks.isEmpty()) {
+            item(key = "empty") {
+                Box(modifier = Modifier.padding(horizontal = t.pagePaddingX)) {
+                    EmptyLine("Nothing here yet.")
+                }
+            }
+        } else if (state.settings.viewMode == ViewMode.CARD) {
+            val chunked = tracks.chunked(cols)
+            items(chunked) { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = t.pagePaddingX, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    row.forEach { track ->
+                        SongCard(
+                            track = track,
+                            selecting = state.selecting,
+                            selected = track.id in state.selected,
+                            artRevision = state.artRevision,
+                            onPlay = { vm.playIds(ids, track.id) },
+                            onLongPress = { vm.toggleSelect(track.id) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(cols - row.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
+            items(tracks, key = { it.id }) { track ->
+                Box(modifier = Modifier.padding(horizontal = t.pagePaddingX)) {
+                    TrackRow(
+                        track = track,
+                        isCurrent = state.playback.trackId == track.id,
+                        isPlaying = state.playback.playing,
+                        selecting = state.selecting,
+                        selected = track.id in state.selected,
+                        artRevision = state.artRevision,
+                        onPlay = { vm.playIds(ids, track.id) },
+                        onLongPress = { vm.toggleSelect(track.id) },
+                        onMenu = { vm.setSheet(MusicSheet.TrackMenu(track.id)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModePill(label: String, active: Boolean, onClick: () -> Unit) {
+    val t = Velour.tokens
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (active) t.surface2 else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (active) t.fg else t.muted,
+        )
+    }
+}
+
+@Composable
+private fun AlbumsView(
+    tracks: List<Track>,
+    state: VelourUiState,
+    vm: VelourViewModel,
+    onPickFiles: () -> Unit,
+) {
+    val t = Velour.tokens
+    val albums = remember(tracks) { groupAlbums(tracks) }
+    val cols = state.settings.gridColumns
+    val rows = remember(albums, cols) { albums.chunked(cols) }
+
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            LibraryHeader("Albums", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
+                vm.open(Screen.SettingsHome)
+            }
+        }
+        if (albums.isEmpty()) {
+            item { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No albums yet.") } }
+        } else {
+            items(rows) { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = t.pagePaddingX, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    row.forEach { album ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(t.artRadius))
+                                .clickable { vm.open(Screen.Album(album.album, album.artist)) },
+                        ) {
+                            ArtImage(
+                                path = album.tracks.firstOrNull()?.artPath,
+                                title = album.album,
+                                revision = state.artRevision,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(album.album, style = MaterialTheme.typography.labelLarge, color = t.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(album.artist, style = MaterialTheme.typography.labelMedium, color = t.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistsView(
+    tracks: List<Track>,
+    state: VelourUiState,
+    vm: VelourViewModel,
+    onPickFiles: () -> Unit,
+) {
+    val t = Velour.tokens
+    val artists = remember(tracks) { groupArtists(tracks) }
+
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            LibraryHeader("Artists", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
+                vm.open(Screen.SettingsHome)
+            }
+        }
+        if (artists.isEmpty()) {
+            item { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No artists yet.") } }
+        } else {
+            items(artists, key = { it.artist }) { item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = t.rowMinHeight)
+                        .clickable { vm.open(Screen.Artist(item.artist)) }
+                        .padding(horizontal = t.pagePaddingX, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ArtImage(
+                        path = item.tracks.firstOrNull()?.artPath,
+                        title = item.artist,
+                        revision = state.artRevision,
+                        modifier = Modifier.size(48.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(item.artist, style = MaterialTheme.typography.bodyLarge, color = t.fg)
+                        Text("${item.tracks.size} songs", style = MaterialTheme.typography.bodyMedium, color = t.muted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoldersView(
+    state: VelourUiState,
+    vm: VelourViewModel,
+    onPickFiles: () -> Unit,
+) {
+    val t = Velour.tokens
+    val folders = remember(state.tracks, state.settings.hiddenFolders) {
+        groupFolders(state.tracks).filter { it.folder !in state.settings.hiddenFolders }
+    }
+
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            LibraryHeader("Folders", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
+                vm.open(Screen.SettingsHome)
+            }
+        }
+        if (folders.isEmpty()) {
+            item { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No folders yet.") } }
+        } else {
+            items(folders, key = { it.folder }) { folder ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clickable { vm.open(Screen.Folder(folder.folder)) }
+                        .padding(horizontal = t.pagePaddingX, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(folder.folder, style = MaterialTheme.typography.bodyLarge, color = t.fg)
+                    Text("${folder.tracks.size}", style = MaterialTheme.typography.bodyMedium, color = t.muted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsView(
+    state: VelourUiState,
+    vm: VelourViewModel,
+    onPickFiles: () -> Unit,
+) {
+    val t = Velour.tokens
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            LibraryHeader("Playlists", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
+                vm.open(Screen.SettingsHome)
+            }
+        }
+        item {
+            TextButton(
+                onClick = { vm.setSheet(MusicSheet.NewPlaylist(emptyList())) },
+                modifier = Modifier.padding(horizontal = t.pagePaddingX - 8.dp),
+            ) {
+                Text("New playlist", color = t.accent)
+            }
+        }
+        if (state.playlists.isEmpty()) {
+            item {
+                Box(Modifier.padding(horizontal = t.pagePaddingX)) {
+                    EmptyLine("Create one from the queue, or start empty.")
+                }
+            }
+        } else {
+            items(state.playlists, key = { it.id }) { p ->
+                val first = state.tracks.firstOrNull { it.id == p.trackIds.firstOrNull() }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .clickable { vm.open(Screen.PlaylistDetail(p.id)) }
+                        .padding(horizontal = t.pagePaddingX, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ArtImage(
+                        path = first?.artPath,
+                        title = p.name,
+                        revision = state.artRevision,
+                        modifier = Modifier.size(48.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(p.name, style = MaterialTheme.typography.bodyLarge, color = t.fg)
+                        Text("${p.trackIds.size} songs", style = MaterialTheme.typography.bodyMedium, color = t.muted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistDetailView(
+    id: String,
+    state: VelourUiState,
+    vm: VelourViewModel,
+    onPickFiles: () -> Unit,
+) {
+    val t = Velour.tokens
+    val playlist = state.playlists.firstOrNull { it.id == id }
+    if (playlist == null) {
+        Column(modifier = Modifier.padding(t.pagePaddingX)) {
+            Spacer(Modifier.height(32.dp))
+            EmptyLine("That playlist is gone.")
+            TextButton(onClick = vm::back) { Text("Back", color = t.accent) }
+        }
+        return
+    }
+
+    var nameInput by remember(playlist.id, playlist.name) { mutableStateOf(playlist.name) }
+    val rows = remember(playlist.trackIds, state.tracks) {
+        playlist.trackIds.mapNotNull { tid -> state.tracks.firstOrNull { it.id == tid } }
+    }
+
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            LibraryHeader(playlist.name, showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
+                vm.open(Screen.SettingsHome)
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = t.pagePaddingX),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    singleLine = true,
+                    placeholder = { Text("Playlist name") },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = t.accent,
+                        unfocusedBorderColor = t.line,
+                        focusedContainerColor = t.surface,
+                        unfocusedContainerColor = t.surface,
+                        focusedTextColor = t.fg,
+                        unfocusedTextColor = t.fg,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = { vm.renamePlaylist(playlist.id, nameInput) },
+                    colors = ButtonDefaults.buttonColors(containerColor = t.surface2, contentColor = t.fg),
+                    shape = CircleShape,
+                ) {
+                    Text("Rename")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.padding(horizontal = t.pagePaddingX - 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    enabled = rows.isNotEmpty(),
+                    onClick = { vm.playIds(rows.map { it.id }, rows.first().id) },
+                ) {
+                    Text("Play", color = if (rows.isNotEmpty()) t.accent else t.faint)
+                }
+                TextButton(
+                    onClick = {
+                        vm.ask(
+                            title = "Delete ${playlist.name}?",
+                            body = "Songs stay in your library.",
+                            confirm = "Delete",
+                            danger = true,
+                            run = { vm.deletePlaylist(playlist.id) },
+                        )
+                    },
+                ) {
+                    Text("Delete", color = t.danger)
+                }
+            }
+        }
+        if (rows.isEmpty()) {
+            item { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("This playlist is empty.") } }
+        } else {
+            itemsIndexed(rows, key = { idx, tr -> "${tr.id}-$idx" }) { index, track ->
+                Box(Modifier.padding(horizontal = t.pagePaddingX)) {
+                    TrackRow(
+                        track = track,
+                        isCurrent = state.playback.trackId == track.id,
+                        isPlaying = state.playback.playing,
+                        selecting = state.selecting,
+                        selected = track.id in state.selected,
+                        artRevision = state.artRevision,
+                        showMove = true,
+                        onPlay = { vm.playIds(rows.map { it.id }, track.id) },
+                        onLongPress = { vm.toggleSelect(track.id) },
+                        onMenu = { vm.setSheet(MusicSheet.TrackMenu(track.id)) },
+                        onMoveUp = { vm.moveInPlaylist(playlist.id, index, index - 1) },
+                        onMoveDown = { vm.moveInPlaylist(playlist.id, index, index + 1) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchView(
+    tracks: List<Track>,
+    state: VelourUiState,
+    vm: VelourViewModel,
+) {
+    val t = Velour.tokens
+    val results = remember(state.query, tracks, state.playlists) {
+        searchLibrary(state.query, tracks, state.playlists)
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = t.pagePaddingX,
+            end = t.pagePaddingX,
+            top = 20.dp,
+            bottom = 28.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Column {
+                Text("SEARCH", style = MaterialTheme.typography.labelSmall, color = t.muted)
+                Spacer(Modifier.height(2.dp))
+                Text("Find", style = MaterialTheme.typography.headlineLarge, color = t.fg)
+                Spacer(Modifier.height(14.dp))
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = vm::setQuery,
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.search_placeholder), color = t.faint) },
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { vm.rememberSearch(state.query) }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = t.accent,
+                        unfocusedBorderColor = t.line,
+                        focusedContainerColor = t.surface,
+                        unfocusedContainerColor = t.surface,
+                        focusedTextColor = t.fg,
+                        unfocusedTextColor = t.fg,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("search_input"),
+                )
+            }
+        }
+
+        if (state.query.isBlank()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Recent", style = MaterialTheme.typography.bodyMedium, color = t.muted)
+                    if (state.searchHistory.isNotEmpty()) {
+                        TextButton(onClick = vm::clearSearchHistory) {
+                            Text("Clear", color = t.accent)
+                        }
+                    }
+                }
+                if (state.searchHistory.isEmpty()) {
+                    EmptyLine("Searches you run will be remembered on this device.")
+                } else {
+                    state.searchHistory.forEach { term ->
+                        Text(
+                            text = term,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = t.fg,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { vm.setQuery(term) }
+                                .padding(vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+        } else if (results.isEmpty) {
+            item { EmptyLine("No matches for “${state.query.trim()}”.") }
+        } else {
+            if (results.tracks.isNotEmpty()) {
+                item { Text("Songs", style = MaterialTheme.typography.bodyMedium, color = t.muted) }
+                items(results.tracks, key = { "sr-t-${it.id}" }) { track ->
+                    TrackRow(
+                        track = track,
+                        isCurrent = state.playback.trackId == track.id,
+                        isPlaying = state.playback.playing,
+                        selecting = state.selecting,
+                        selected = track.id in state.selected,
+                        artRevision = state.artRevision,
+                        onPlay = {
+                            vm.rememberSearch(state.query)
+                            vm.playIds(results.tracks.map { it.id }, track.id)
+                        },
+                        onLongPress = { vm.toggleSelect(track.id) },
+                        onMenu = { vm.setSheet(MusicSheet.TrackMenu(track.id)) },
+                    )
+                }
+            }
+            if (results.albums.isNotEmpty()) {
+                item { Text("Albums", style = MaterialTheme.typography.bodyMedium, color = t.muted) }
+                items(results.albums) { a ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                vm.rememberSearch(state.query)
+                                vm.open(Screen.Album(a.album, a.artist))
+                            }
+                            .padding(vertical = 10.dp),
+                    ) {
+                        Text(a.album, style = MaterialTheme.typography.bodyLarge, color = t.fg)
+                        Text(" · ${a.artist}", style = MaterialTheme.typography.bodyLarge, color = t.muted)
+                    }
+                }
+            }
+            if (results.artists.isNotEmpty()) {
+                item { Text("Artists", style = MaterialTheme.typography.bodyMedium, color = t.muted) }
+                items(results.artists) { name ->
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = t.fg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                vm.rememberSearch(state.query)
+                                vm.open(Screen.Artist(name))
+                            }
+                            .padding(vertical = 10.dp),
+                    )
+                }
+            }
+            if (results.playlists.isNotEmpty()) {
+                item { Text("Playlists", style = MaterialTheme.typography.bodyMedium, color = t.muted) }
+                items(results.playlists) { p ->
+                    Text(
+                        text = p.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = t.fg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                vm.rememberSearch(state.query)
+                                vm.open(Screen.PlaylistDetail(p.id))
+                            }
+                            .padding(vertical = 10.dp),
+                    )
+                }
+            }
+            if (results.folders.isNotEmpty()) {
+                item { Text("Folders", style = MaterialTheme.typography.bodyMedium, color = t.muted) }
+                items(results.folders) { name ->
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = t.fg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                vm.rememberSearch(state.query)
+                                vm.open(Screen.Folder(name))
+                            }
+                            .padding(vertical = 10.dp),
+                    )
+                }
+            }
+        }
+    }
+}

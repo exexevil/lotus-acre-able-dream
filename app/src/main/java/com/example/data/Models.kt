@@ -1,0 +1,392 @@
+package com.example.data
+
+import androidx.compose.runtime.Immutable
+
+enum class RepeatMode(val key: String) {
+    OFF("off"),
+    ALL("all"),
+    ONE("one");
+
+    companion object {
+        fun fromKey(k: String?): RepeatMode = entries.firstOrNull { it.key == k } ?: OFF
+    }
+}
+
+enum class Accent(val key: String, val label: String) {
+    BRASS("brass", "Brass"),
+    SAGE("sage", "Sage"),
+    ICE("ice", "Ice"),
+    ROSE("rose", "Rose");
+
+    companion object {
+        fun fromKey(k: String?): Accent = entries.firstOrNull { it.key == k } ?: BRASS
+    }
+}
+
+enum class SurfaceStyle(val key: String, val label: String) {
+    TRANSLUCENT("translucent", "Glass"),
+    SOLID("solid", "Solid");
+
+    companion object {
+        fun fromKey(k: String?): SurfaceStyle = entries.firstOrNull { it.key == k } ?: TRANSLUCENT
+    }
+}
+
+enum class DensityMode(val key: String, val label: String) {
+    COMPACT("compact", "Compact"),
+    COMFORTABLE("comfortable", "Comfortable");
+
+    companion object {
+        fun fromKey(k: String?): DensityMode = entries.firstOrNull { it.key == k } ?: COMFORTABLE
+    }
+}
+
+enum class TextScaleMode(val key: String, val label: String) {
+    COMPACT("compact", "Compact"),
+    DEFAULT("default", "Default"),
+    LARGE("large", "Large");
+
+    companion object {
+        fun fromKey(k: String?): TextScaleMode = entries.firstOrNull { it.key == k } ?: DEFAULT
+    }
+}
+
+enum class ViewMode(val key: String, val label: String) {
+    CARD("card", "Cards"),
+    LIST("list", "List");
+
+    companion object {
+        fun fromKey(k: String?): ViewMode = entries.firstOrNull { it.key == k } ?: LIST
+    }
+}
+
+enum class ThumbSize(val key: String, val label: String) {
+    SM("sm", "S"),
+    MD("md", "M"),
+    LG("lg", "L");
+
+    companion object {
+        fun fromKey(k: String?): ThumbSize = entries.firstOrNull { it.key == k } ?: MD
+    }
+}
+
+enum class PlayerStyle(val key: String, val label: String) {
+    IMMERSIVE("immersive", "Immersive"),
+    STACKED("stacked", "Stacked"),
+    EDGE("edge", "Edge"),
+    COMPACT("compact", "Compact");
+
+    companion object {
+        fun fromKey(k: String?): PlayerStyle = entries.firstOrNull { it.key == k } ?: IMMERSIVE
+    }
+}
+
+enum class ArtworkSize(val key: String, val label: String) {
+    MD("md", "Medium"),
+    LG("lg", "Large");
+
+    companion object {
+        fun fromKey(k: String?): ArtworkSize = entries.firstOrNull { it.key == k } ?: LG
+    }
+}
+
+enum class ProgressStyle(val key: String, val label: String) {
+    THIN("thin", "Line"),
+    THICK("thick", "Bar");
+
+    companion object {
+        fun fromKey(k: String?): ProgressStyle = entries.firstOrNull { it.key == k } ?: THIN
+    }
+}
+
+enum class TransportStyle(val key: String, val label: String) {
+    FILLED("filled", "Filled"),
+    PLAIN("plain", "Plain");
+
+    companion object {
+        fun fromKey(k: String?): TransportStyle = entries.firstOrNull { it.key == k } ?: FILLED
+    }
+}
+
+enum class PlayerBg(val key: String, val label: String) {
+    AMBIENT("ambient", "Ambient"),
+    TRANSLUCENT("translucent", "Translucent"),
+    SOLID("solid", "Solid");
+
+    companion object {
+        fun fromKey(k: String?): PlayerBg = entries.firstOrNull { it.key == k } ?: AMBIENT
+    }
+}
+
+enum class MiniStyle(val key: String, val label: String) {
+    GLASS("glass", "Glass"),
+    GRADIENT("gradient", "Gradient"),
+    AMBIENT("ambient", "Ambient"),
+    MINIMAL("minimal", "Minimal");
+
+    companion object {
+        fun fromKey(k: String?): MiniStyle = entries.firstOrNull { it.key == k } ?: GLASS
+    }
+}
+
+enum class NavStyle(val key: String, val label: String) {
+    GLASS("glass", "Glass"),
+    TRANSLUCENT("translucent", "Translucent"),
+    SOLID("solid", "Solid");
+
+    companion object {
+        fun fromKey(k: String?): NavStyle = entries.firstOrNull { it.key == k } ?: GLASS
+    }
+}
+
+enum class NavIndicator(val key: String, val label: String) {
+    PILL("pill", "Pill"),
+    LINE("line", "Line"),
+    TINT("tint", "Tint");
+
+    companion object {
+        fun fromKey(k: String?): NavIndicator = entries.firstOrNull { it.key == k } ?: PILL
+    }
+}
+
+enum class SortKey(val key: String, val label: String) {
+    TITLE("title", "Title"),
+    ARTIST("artist", "Artist"),
+    ALBUM("album", "Album"),
+    ADDED("added", "Date added"),
+    DURATION("duration", "Duration"),
+    PLAYS("plays", "Play count");
+
+    companion object {
+        fun fromKey(k: String?): SortKey = entries.firstOrNull { it.key == k } ?: TITLE
+    }
+}
+
+enum class SortDir(val key: String) {
+    ASC("asc"),
+    DESC("desc");
+
+    companion object {
+        fun fromKey(k: String?): SortDir = entries.firstOrNull { it.key == k } ?: ASC
+    }
+}
+
+enum class NavId(val key: String, val label: String) {
+    HOME("home", "Home"),
+    SONGS("songs", "Songs"),
+    ALBUMS("albums", "Albums"),
+    ARTISTS("artists", "Artists"),
+    FOLDERS("folders", "Folders"),
+    PLAYLISTS("playlists", "Playlists"),
+    FAVORITES("favorites", "Favorites"),
+    SEARCH("search", "Search");
+
+    companion object {
+        fun fromKey(k: String?): NavId? = entries.firstOrNull { it.key == k }
+    }
+}
+
+enum class HomeSection(val key: String, val label: String) {
+    CONTINUE("continue", "Continue listening"),
+    RECENT("recent", "Recently played"),
+    ADDED("added", "Recently added"),
+    MOST("most", "Most played"),
+    FAVORITES("favorites", "Favorites"),
+    PLAYLISTS("playlists", "Playlists"),
+    ALBUMS("albums", "Albums"),
+    ARTISTS("artists", "Artists");
+
+    companion object {
+        fun fromKey(k: String?): HomeSection? = entries.firstOrNull { it.key == k }
+    }
+}
+
+enum class SettingsPage(val key: String, val label: String, val detail: String) {
+    APPEARANCE("appearance", "Appearance", "Glass, accent, type, density"),
+    HOME("home", "Home", "Sections, order, artwork size"),
+    PLAYER("player", "Player", "Layout, motion, controls"),
+    MINI("mini", "Mini player", "Style and what stays visible"),
+    NAVIGATION("navigation", "Navigation", "Bar items, labels, indicator"),
+    PLAYBACK("playback", "Playback", "Resume, speed, shuffle, repeat"),
+    LIBRARY("library", "Library", "Files, folders, sorting"),
+    PERFORMANCE("performance", "Performance", "Motion, artwork, cache"),
+}
+
+enum class MixKind(val title: String) {
+    RECENT("Recently played"),
+    ADDED("Recently added"),
+    MOST("Most played"),
+    CONTINUE("Continue listening"),
+}
+
+@Immutable
+data class Track(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val folder: String,
+    val duration: Double,
+    val trackNo: Int?,
+    val mime: String,
+    val addedAt: Long,
+    val playCount: Int,
+    val lastPlayed: Long,
+    val lastPosition: Double,
+    val favorite: Boolean,
+    val origin: String, // "sketch" | "file"
+    val artPath: String?,
+)
+
+@Immutable
+data class Playlist(
+    val id: String,
+    val name: String,
+    val createdAt: Long,
+    val trackIds: List<String>,
+)
+
+sealed interface Screen {
+    data object Home : Screen
+    data object Songs : Screen
+    data object Albums : Screen
+    data class Album(val album: String, val artist: String) : Screen
+    data object Artists : Screen
+    data class Artist(val artist: String) : Screen
+    data object Folders : Screen
+    data class Folder(val folder: String) : Screen
+    data object Playlists : Screen
+    data class PlaylistDetail(val id: String) : Screen
+    data object Favorites : Screen
+    data class Mix(val mix: MixKind) : Screen
+    data object Search : Screen
+    data object SettingsHome : Screen
+    data class SettingsDetail(val page: SettingsPage) : Screen
+}
+
+@Immutable
+data class Settings(
+    val panel: Float = 0.82f,
+    val surfaceStyle: SurfaceStyle = SurfaceStyle.TRANSLUCENT,
+    val accent: Accent = Accent.BRASS,
+    val dynamicColor: Boolean = true,
+    val cardRadius: Int = 20,
+    val artRadius: Int = 18,
+    val density: DensityMode = DensityMode.COMFORTABLE,
+    val textScale: TextScaleMode = TextScaleMode.DEFAULT,
+    val homeSections: List<HomeSection> = listOf(
+        HomeSection.CONTINUE,
+        HomeSection.RECENT,
+        HomeSection.ALBUMS,
+        HomeSection.ARTISTS,
+        HomeSection.PLAYLISTS,
+    ),
+    val viewMode: ViewMode = ViewMode.LIST,
+    val gridColumns: Int = 2,
+    val thumbSize: ThumbSize = ThumbSize.MD,
+    val playerStyle: PlayerStyle = PlayerStyle.IMMERSIVE,
+    val artworkSize: ArtworkSize = ArtworkSize.LG,
+    val showShuffle: Boolean = true,
+    val showRepeat: Boolean = true,
+    val showFavorite: Boolean = true,
+    val progressStyle: ProgressStyle = ProgressStyle.THIN,
+    val transportStyle: TransportStyle = TransportStyle.FILLED,
+    val gradientAnim: Boolean = true,
+    val ambient: Boolean = true,
+    val playerBg: PlayerBg = PlayerBg.AMBIENT,
+    val miniStyle: MiniStyle = MiniStyle.GLASS,
+    val miniOpacity: Float = 0.78f,
+    val miniNext: Boolean = true,
+    val miniProgress: Boolean = true,
+    val miniGradient: Boolean = true,
+    val miniCompact: Boolean = false,
+    val navItems: List<NavId> = listOf(
+        NavId.HOME,
+        NavId.SONGS,
+        NavId.ALBUMS,
+        NavId.PLAYLISTS,
+        NavId.SEARCH,
+    ),
+    val navLabels: Boolean = true,
+    val navStyle: NavStyle = NavStyle.GLASS,
+    val navIndicator: NavIndicator = NavIndicator.PILL,
+    val shuffleDefault: Boolean = false,
+    val repeatDefault: RepeatMode = RepeatMode.OFF,
+    val resumeOnLaunch: Boolean = false,
+    val speed: Float = 1f,
+    val pauseWhenHidden: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val disableEffects: Boolean = false,
+    val lightweightArt: Boolean = false,
+    val minDuration: Int = 0,
+    val hiddenFolders: List<String> = emptyList(),
+    val sort: SortKey = SortKey.TITLE,
+    val sortDir: SortDir = SortDir.ASC,
+)
+
+@Immutable
+data class PlaybackState(
+    val trackId: String? = null,
+    val queueIds: List<String> = emptyList(),
+    val index: Int = 0,
+    val shuffle: Boolean = false,
+    val repeat: RepeatMode = RepeatMode.OFF,
+    val speed: Float = 1f,
+    val playing: Boolean = false,
+    val error: String? = null,
+)
+
+@Immutable
+data class SessionState(
+    val queueIds: List<String>,
+    val index: Int,
+    val position: Double,
+    val shuffle: Boolean,
+    val repeat: RepeatMode,
+    val speed: Float,
+    val wasPlaying: Boolean,
+)
+
+sealed interface MusicSheet {
+    data object Queue : MusicSheet
+    data class PickPlaylist(val trackIds: List<String>) : MusicSheet
+    data class NewPlaylist(val trackIds: List<String>) : MusicSheet
+    data object Speed : MusicSheet
+    data object Sort : MusicSheet
+    data object Sleep : MusicSheet
+    data class TrackMenu(val trackId: String) : MusicSheet
+}
+
+@Immutable
+data class ConfirmDialog(
+    val title: String,
+    val body: String,
+    val confirm: String,
+    val danger: Boolean = false,
+    val run: () -> Unit,
+)
+
+val SPEEDS: List<Float> = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+
+fun NavId.toScreen(): Screen = when (this) {
+    NavId.HOME -> Screen.Home
+    NavId.SONGS -> Screen.Songs
+    NavId.ALBUMS -> Screen.Albums
+    NavId.ARTISTS -> Screen.Artists
+    NavId.FOLDERS -> Screen.Folders
+    NavId.PLAYLISTS -> Screen.Playlists
+    NavId.FAVORITES -> Screen.Favorites
+    NavId.SEARCH -> Screen.Search
+}
+
+fun Screen.matchesTab(id: NavId): Boolean = when (this) {
+    is Screen.Home -> id == NavId.HOME
+    is Screen.Songs -> id == NavId.SONGS
+    is Screen.Albums -> id == NavId.ALBUMS
+    is Screen.Artists -> id == NavId.ARTISTS
+    is Screen.Folders -> id == NavId.FOLDERS
+    is Screen.Playlists -> id == NavId.PLAYLISTS
+    is Screen.Favorites -> id == NavId.FAVORITES
+    is Screen.Search -> id == NavId.SEARCH
+    else -> false
+}

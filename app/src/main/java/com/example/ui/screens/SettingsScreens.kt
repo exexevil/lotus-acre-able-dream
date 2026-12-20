@@ -1,0 +1,658 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.Accent
+import com.example.data.ArtworkSize
+import com.example.data.DensityMode
+import com.example.data.HomeSection
+import com.example.data.MiniStyle
+import com.example.data.NavId
+import com.example.data.NavIndicator
+import com.example.data.NavStyle
+import com.example.data.PlayerBg
+import com.example.data.PlayerStyle
+import com.example.data.ProgressStyle
+import com.example.data.RepeatMode
+import com.example.data.SPEEDS
+import com.example.data.Screen
+import com.example.data.SettingsPage
+import com.example.data.SortDir
+import com.example.data.SortKey
+import com.example.data.SurfaceStyle
+import com.example.data.TextScaleMode
+import com.example.data.ThumbSize
+import com.example.data.TransportStyle
+import com.example.data.ViewMode
+import com.example.data.groupFolders
+import com.example.data.moveItem
+import com.example.data.speedLabel
+import com.example.ui.VelourUiState
+import com.example.ui.VelourViewModel
+import com.example.ui.theme.Velour
+import kotlin.math.roundToInt
+
+@Composable
+fun SettingsHomeView(vm: VelourViewModel) {
+    val t = Velour.tokens
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = t.pagePaddingX,
+            end = t.pagePaddingX,
+            top = 20.dp,
+            bottom = 36.dp,
+        ),
+    ) {
+        item {
+            SettingsBackLink(onBack = vm::back)
+            Spacer(Modifier.height(8.dp))
+            Text("Settings", style = MaterialTheme.typography.headlineLarge, color = t.fg)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.settings_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = t.muted,
+            )
+            Spacer(Modifier.height(14.dp))
+        }
+        items(SettingsPage.entries, key = { it.key }) { page ->
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { vm.open(Screen.SettingsDetail(page)) }
+                        .padding(vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(page.label, style = MaterialTheme.typography.bodyLarge, color = t.fg)
+                        Text(page.detail, style = MaterialTheme.typography.bodyMedium, color = t.muted)
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = t.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                HorizontalDivider(color = t.line)
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsDetailView(
+    page: SettingsPage,
+    state: VelourUiState,
+    vm: VelourViewModel,
+    onPickFiles: () -> Unit,
+    onPickFolder: () -> Unit,
+) {
+    val t = Velour.tokens
+    val s = state.settings
+    val folders = remember(state.tracks) { groupFolders(state.tracks) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = t.pagePaddingX,
+            end = t.pagePaddingX,
+            top = 20.dp,
+            bottom = 36.dp,
+        ),
+    ) {
+        item {
+            SettingsBackLink(onBack = vm::back)
+            Spacer(Modifier.height(8.dp))
+            Text(page.label, style = MaterialTheme.typography.headlineLarge, color = t.fg)
+            Spacer(Modifier.height(12.dp))
+        }
+
+        item {
+            when (page) {
+                SettingsPage.APPEARANCE -> {
+                    SettingChoiceRow(
+                        label = "Surface",
+                        detail = "Solid keeps more contrast. Translucent is the glass look.",
+                        selected = s.surfaceStyle,
+                        options = SurfaceStyle.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(surfaceStyle = v) } },
+                    )
+                    SettingSliderRow(
+                        label = "Glass strength",
+                        detail = "${(s.panel * 100).roundToInt()}%",
+                        value = s.panel,
+                        range = 0.45f..0.95f,
+                        onChange = { v -> vm.patchSettings { it.copy(panel = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Accent",
+                        selected = s.accent,
+                        options = Accent.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(accent = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Colors from artwork",
+                        checked = s.dynamicColor,
+                        onToggle = { v -> vm.patchSettings { it.copy(dynamicColor = v) } },
+                    )
+                    SettingSliderRow(
+                        label = "Card corners",
+                        detail = "${s.cardRadius}dp",
+                        value = s.cardRadius.toFloat(),
+                        range = 8f..28f,
+                        onChange = { v -> vm.patchSettings { it.copy(cardRadius = v.roundToInt()) } },
+                    )
+                    SettingSliderRow(
+                        label = "Artwork corners",
+                        detail = "${s.artRadius}dp",
+                        value = s.artRadius.toFloat(),
+                        range = 0f..28f,
+                        onChange = { v -> vm.patchSettings { it.copy(artRadius = v.roundToInt()) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Text size",
+                        selected = s.textScale,
+                        options = TextScaleMode.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(textScale = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Spacing",
+                        selected = s.density,
+                        options = DensityMode.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(density = v) } },
+                    )
+                }
+
+                SettingsPage.HOME -> {
+                    Text(
+                        "Show, hide, and reorder home sections.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = t.muted,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    HomeSection.entries.forEach { item ->
+                        val on = item in s.homeSections
+                        val idx = s.homeSections.indexOf(item)
+                        ReorderToggleRow(
+                            label = item.label,
+                            on = on,
+                            canUp = on && idx > 0,
+                            canDown = on && idx < s.homeSections.lastIndex,
+                            onUp = { vm.patchSettings { it.copy(homeSections = moveItem(it.homeSections, idx, idx - 1)) } },
+                            onDown = { vm.patchSettings { it.copy(homeSections = moveItem(it.homeSections, idx, idx + 1)) } },
+                            onToggle = { enabled -> vm.setHomeSectionEnabled(item, enabled) },
+                        )
+                    }
+                    SettingChoiceRow(
+                        label = "Default library view",
+                        selected = s.viewMode,
+                        options = listOf(ViewMode.LIST to "List", ViewMode.CARD to "Cards"),
+                        onSelect = { v -> vm.patchSettings { it.copy(viewMode = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Grid columns",
+                        selected = s.gridColumns,
+                        options = listOf(2 to "2", 3 to "3"),
+                        onSelect = { v -> vm.patchSettings { it.copy(gridColumns = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Thumbnail size",
+                        selected = s.thumbSize,
+                        options = ThumbSize.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(thumbSize = v) } },
+                    )
+                }
+
+                SettingsPage.PLAYER -> {
+                    SettingChoiceRow(
+                        label = "Style",
+                        selected = s.playerStyle,
+                        options = PlayerStyle.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(playerStyle = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Artwork size",
+                        selected = s.artworkSize,
+                        options = ArtworkSize.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(artworkSize = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Background",
+                        selected = s.playerBg,
+                        options = PlayerBg.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(playerBg = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Progress",
+                        selected = s.progressStyle,
+                        options = ProgressStyle.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(progressStyle = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Buttons",
+                        selected = s.transportStyle,
+                        options = TransportStyle.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(transportStyle = v) } },
+                    )
+                    SettingToggleRow("Shuffle button", checked = s.showShuffle) { v -> vm.patchSettings { it.copy(showShuffle = v) } }
+                    SettingToggleRow("Repeat button", checked = s.showRepeat) { v -> vm.patchSettings { it.copy(showRepeat = v) } }
+                    SettingToggleRow("Favorite button", checked = s.showFavorite) { v -> vm.patchSettings { it.copy(showFavorite = v) } }
+                    SettingToggleRow(
+                        label = "Gradient motion",
+                        detail = "Pauses when the player is closed or motion is reduced.",
+                        checked = s.gradientAnim,
+                        onToggle = { v -> vm.patchSettings { it.copy(gradientAnim = v) } },
+                    )
+                    SettingToggleRow("Ambient artwork tint", checked = s.ambient) { v -> vm.patchSettings { it.copy(ambient = v) } }
+                }
+
+                SettingsPage.MINI -> {
+                    SettingChoiceRow(
+                        label = "Style",
+                        selected = s.miniStyle,
+                        options = MiniStyle.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(miniStyle = v) } },
+                    )
+                    SettingSliderRow(
+                        label = "Transparency",
+                        detail = "${(s.miniOpacity * 100).roundToInt()}%",
+                        value = s.miniOpacity,
+                        range = 0.45f..0.96f,
+                        onChange = { v -> vm.patchSettings { it.copy(miniOpacity = v) } },
+                    )
+                    SettingToggleRow("Next button", checked = s.miniNext) { v -> vm.patchSettings { it.copy(miniNext = v) } }
+                    SettingToggleRow("Progress line", checked = s.miniProgress) { v -> vm.patchSettings { it.copy(miniProgress = v) } }
+                    SettingToggleRow("Gradient motion", checked = s.miniGradient) { v -> vm.patchSettings { it.copy(miniGradient = v) } }
+                    SettingToggleRow("Compact height", checked = s.miniCompact) { v -> vm.patchSettings { it.copy(miniCompact = v) } }
+                }
+
+                SettingsPage.NAVIGATION -> {
+                    Text(
+                        "Up to five destinations. Home stays if you hide everything else.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = t.muted,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    NavId.entries.forEach { item ->
+                        val on = item in s.navItems
+                        val idx = s.navItems.indexOf(item)
+                        ReorderToggleRow(
+                            label = item.label,
+                            on = on,
+                            canUp = on && idx > 0,
+                            canDown = on && idx < s.navItems.lastIndex,
+                            onUp = { vm.patchSettings { it.copy(navItems = moveItem(it.navItems, idx, idx - 1)) } },
+                            onDown = { vm.patchSettings { it.copy(navItems = moveItem(it.navItems, idx, idx + 1)) } },
+                            onToggle = { enabled -> vm.setNavItemEnabled(item, enabled) },
+                        )
+                    }
+                    SettingToggleRow("Labels", checked = s.navLabels) { v -> vm.patchSettings { it.copy(navLabels = v) } }
+                    SettingChoiceRow(
+                        label = "Bar style",
+                        selected = s.navStyle,
+                        options = NavStyle.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(navStyle = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Active indicator",
+                        selected = s.navIndicator,
+                        options = NavIndicator.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(navIndicator = v) } },
+                    )
+                }
+
+                SettingsPage.PLAYBACK -> {
+                    SettingToggleRow("Shuffle new sessions", checked = s.shuffleDefault) { v -> vm.patchSettings { it.copy(shuffleDefault = v) } }
+                    SettingChoiceRow(
+                        label = "Repeat",
+                        selected = s.repeatDefault,
+                        options = RepeatMode.entries.map { it to it.key.replaceFirstChar(Char::uppercase) },
+                        onSelect = { v -> vm.patchSettings { it.copy(repeatDefault = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Resume on return",
+                        detail = "Off restores the last song paused. On continues only if it was playing.",
+                        checked = s.resumeOnLaunch,
+                        onToggle = { v -> vm.patchSettings { it.copy(resumeOnLaunch = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Pause when app goes to background",
+                        checked = s.pauseWhenHidden,
+                        onToggle = { v -> vm.patchSettings { it.copy(pauseWhenHidden = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Speed",
+                        detail = "Pitch stays natural. System lock-screen controls are integrated.",
+                        selected = s.speed,
+                        options = SPEEDS.map { it to speedLabel(it) },
+                        onSelect = { v -> vm.patchSettings { it.copy(speed = v) } },
+                    )
+                }
+
+                SettingsPage.LIBRARY -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = onPickFiles,
+                            colors = ButtonDefaults.buttonColors(containerColor = t.accent, contentColor = t.accentInk),
+                            shape = CircleShape,
+                        ) { Text("Add files") }
+                        Button(
+                            onClick = onPickFolder,
+                            colors = ButtonDefaults.buttonColors(containerColor = t.surface2, contentColor = t.fg),
+                            shape = CircleShape,
+                        ) { Text("Add folder") }
+                    }
+                    TextButton(onClick = vm::restoreSketches) {
+                        Text("Restore sketches", color = t.accent)
+                    }
+                    SettingChoiceRow(
+                        label = "Hide songs shorter than",
+                        selected = s.minDuration,
+                        options = listOf(0 to "Off", 15 to "15s", 30 to "30s", 60 to "60s"),
+                        onSelect = { v -> vm.patchSettings { it.copy(minDuration = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Sort",
+                        selected = s.sort,
+                        options = listOf(
+                            SortKey.TITLE to "Title",
+                            SortKey.ARTIST to "Artist",
+                            SortKey.ADDED to "Added",
+                            SortKey.PLAYS to "Plays",
+                        ),
+                        onSelect = { v -> vm.patchSettings { it.copy(sort = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Direction",
+                        selected = s.sortDir,
+                        options = listOf(SortDir.ASC to "Asc", SortDir.DESC to "Desc"),
+                        onSelect = { v -> vm.patchSettings { it.copy(sortDir = v) } },
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text("Folders", style = MaterialTheme.typography.bodyMedium, color = t.muted)
+                    if (folders.isEmpty()) {
+                        Text("No folders yet.", style = MaterialTheme.typography.bodyMedium, color = t.faint, modifier = Modifier.padding(vertical = 8.dp))
+                    } else {
+                        folders.forEach { folder ->
+                            val hidden = folder.folder in s.hiddenFolders
+                            SettingToggleRow(
+                                label = folder.folder,
+                                detail = if (hidden) "Hidden" else "${folder.tracks.size} songs",
+                                checked = hidden,
+                                onToggle = { hide ->
+                                    vm.patchSettings { cur ->
+                                        cur.copy(
+                                            hiddenFolders = if (hide) (cur.hiddenFolders + folder.folder).distinct()
+                                            else cur.hiddenFolders.filter { it != folder.folder }
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    TextButton(
+                        onClick = {
+                            vm.ask(
+                                title = "Clear the whole library?",
+                                body = "Songs, sketches, and stored audio on this device will be removed. Playlists remain empty.",
+                                confirm = "Clear library",
+                                danger = true,
+                                run = vm::clearLibrary,
+                            )
+                        },
+                    ) {
+                        Text("Clear library", color = t.danger)
+                    }
+                }
+
+                SettingsPage.PERFORMANCE -> {
+                    SettingToggleRow(
+                        label = "Reduce animations",
+                        detail = "Slows or disables ambient motion across Velour.",
+                        checked = s.reduceMotion,
+                        onToggle = { v -> vm.patchSettings { it.copy(reduceMotion = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Disable ambient effects",
+                        checked = s.disableEffects,
+                        onToggle = { v -> vm.patchSettings { it.copy(disableEffects = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Lightweight artwork",
+                        detail = "New imports and sketches use smaller covers.",
+                        checked = s.lightweightArt,
+                        onToggle = { v -> vm.patchSettings { it.copy(lightweightArt = v) } },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = vm::reloadArt,
+                        colors = ButtonDefaults.buttonColors(containerColor = t.surface2, contentColor = t.fg),
+                        shape = CircleShape,
+                    ) {
+                        Text("Reload artwork")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsBackLink(onBack: () -> Unit) {
+    val t = Velour.tokens
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onBack)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = t.accent, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("Back", style = MaterialTheme.typography.bodyMedium, color = t.accent)
+    }
+}
+
+@Composable
+private fun SettingToggleRow(
+    label: String,
+    detail: String? = null,
+    checked: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    val t = Velour.tokens
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.bodyLarge, color = t.fg)
+                if (detail != null) {
+                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = t.muted)
+                }
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = onToggle,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = t.fg,
+                    checkedTrackColor = t.accent,
+                    uncheckedThumbColor = t.muted,
+                    uncheckedTrackColor = t.surface2,
+                    uncheckedBorderColor = t.line,
+                ),
+            )
+        }
+        HorizontalDivider(color = t.line)
+    }
+}
+
+@Composable
+private fun SettingSliderRow(
+    label: String,
+    detail: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+) {
+    val t = Velour.tokens
+    Column {
+        Column(modifier = Modifier.padding(vertical = 12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, style = MaterialTheme.typography.bodyLarge, color = t.fg)
+                Text(detail, style = MaterialTheme.typography.bodyMedium, color = t.muted)
+            }
+            Slider(
+                value = value.coerceIn(range.start, range.endInclusive),
+                onValueChange = onChange,
+                valueRange = range,
+                colors = SliderDefaults.colors(
+                    thumbColor = t.fg,
+                    activeTrackColor = t.accent,
+                    inactiveTrackColor = t.line,
+                ),
+            )
+        }
+        HorizontalDivider(color = t.line)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> SettingChoiceRow(
+    label: String,
+    detail: String? = null,
+    selected: T,
+    options: List<Pair<T, String>>,
+    onSelect: (T) -> Unit,
+) {
+    val t = Velour.tokens
+    Column {
+        Column(modifier = Modifier.padding(vertical = 12.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = t.fg)
+            if (detail != null) {
+                Text(detail, style = MaterialTheme.typography.bodyMedium, color = t.muted)
+            }
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEach { (id, text) ->
+                    val active = id == selected
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (active) t.accent else t.surface2)
+                            .clickable { onSelect(id) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (active) t.accentInk else t.muted,
+                        )
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = t.line)
+    }
+}
+
+@Composable
+private fun ReorderToggleRow(
+    label: String,
+    on: Boolean,
+    canUp: Boolean,
+    canDown: Boolean,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+) {
+    val t = Velour.tokens
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = t.fg, modifier = Modifier.weight(1f))
+            if (on) {
+                TextButton(enabled = canUp, onClick = onUp) {
+                    Text("Up", color = if (canUp) t.accent else t.faint)
+                }
+                TextButton(enabled = canDown, onClick = onDown) {
+                    Text("Down", color = if (canDown) t.accent else t.faint)
+                }
+            }
+            Switch(
+                checked = on,
+                onCheckedChange = onToggle,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = t.fg,
+                    checkedTrackColor = t.accent,
+                    uncheckedThumbColor = t.muted,
+                    uncheckedTrackColor = t.surface2,
+                    uncheckedBorderColor = t.line,
+                ),
+            )
+        }
+        HorizontalDivider(color = t.line)
+    }
+}
