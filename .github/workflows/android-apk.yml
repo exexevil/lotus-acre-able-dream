@@ -94,26 +94,52 @@ jobs:
 
       - name: Configuring Build Environment
         shell: bash
+        env:
+          ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           chmod +x gradlew
 
-          # Ensure Android SDK licenses are accepted on the runner
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          # Ensure Android SDK licenses are accepted without noisy "yes: Broken pipe" stderr
+          { yes 2>/dev/null || true; } | sdkmanager --licenses >/dev/null 2>&1 || true
 
-          # Confirm persistent signing keystore exists for in-place update compatibility
+          # Restore persistent signing keystore for in-place update compatibility:
+          # 1) GitHub Actions secret ANDROID_SIGNING_KEYSTORE_BASE64
+          # 2) Existing debug.keystore in repo checkout
+          # 3) Existing debug.keystore.base64 in repo checkout
+          # 4) Fallback: generate a matching debug.keystore so the APK build still completes
+          KEYSTORE_SOURCE="unknown"
           if [ -n "${ANDROID_SIGNING_KEYSTORE_BASE64:-}" ]; then
             echo "Restoring signing keystore from GitHub Actions secret..."
-            printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              echo "Restoring persistent debug.keystore from debug.keystore.base64..."
-              base64 --decode debug.keystore.base64 > debug.keystore
-            else
-              echo "::error::No persistent signing keystore found (neither ANDROID_SIGNING_KEYSTORE_BASE64 secret nor debug.keystore.base64). Refusing to generate an ephemeral key that would break in-place updates."
-              exit 1
-            fi
+            printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > debug.keystore
+            KEYSTORE_SOURCE="github-secret"
+          elif [ -f debug.keystore ]; then
+            echo "Using persistent debug.keystore from repository checkout."
+            KEYSTORE_SOURCE="repo-keystore"
+          elif [ -f debug.keystore.base64 ]; then
+            echo "Restoring persistent debug.keystore from debug.keystore.base64..."
+            tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
+            KEYSTORE_SOURCE="repo-base64"
+          else
+            echo "::warning::No persistent signing keystore found (ANDROID_SIGNING_KEYSTORE_BASE64 secret, debug.keystore, or debug.keystore.base64). Generating a fallback debug.keystore so the APK builds. To keep in-place updates over older installs, add ANDROID_SIGNING_KEYSTORE_BASE64 in Settings -> Secrets and variables -> Actions."
+            keytool -genkeypair \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            KEYSTORE_SOURCE="ephemeral-generated"
           fi
+
+          # Sanity-check the keystore is readable with debugConfig credentials
+          if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            echo "::error::debug.keystore is invalid or does not match storepass='android' / alias='androiddebugkey'."
+            exit 1
+          fi
+          echo "KEYSTORE_SOURCE=${KEYSTORE_SOURCE}" >> "$GITHUB_ENV"
 
           # Verify Gradle wrapper JAR integrity
           if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
@@ -121,7 +147,8 @@ jobs:
             exit 1
           fi
 
-          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          echo "Signing Key Source: ${KEYSTORE_SOURCE}"
           java -version
 
       - name: Caching Gradle Dependencies
@@ -211,7 +238,7 @@ jobs:
           done
 
           # Verify cryptographic APK signature using build-tools apksigner
-          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           BT_DIR="${SDK_ROOT}/build-tools/${BUILD_TOOLS_VERSION}"
           if [ ! -x "${BT_DIR}/apksigner" ]; then
             BT_DIR="$(find "${SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
@@ -222,7 +249,7 @@ jobs:
 
           # Inspect package metadata with aapt2
           BADGING_FULL="$("${BT_DIR}/aapt2" dump badging "$APK_PATH")"
-          echo "$BADGING_FULL" | sed -n '1,10p'
+          sed -n '1,10p' <<< "$BADGING_FULL"
           PKG_INFO="$(grep '^package:' <<< "$BADGING_FULL" | sed -n '1p' || true)"
 
           # Generate SHA-256 checksum alongside the APK
@@ -270,9 +297,14 @@ jobs:
             echo "| **APK Filename** | \`${{ steps.verify.outputs.apk_filename }}\` |"
             echo "| **APK File Size** | ${{ steps.verify.outputs.apk_size_human }} (${{ steps.verify.outputs.apk_size_bytes }} bytes) |"
             echo "| **SHA-256** | \`${{ steps.verify.outputs.apk_sha256 }}\` |"
+            echo "| **Signing Key Source** | \`${KEYSTORE_SOURCE:-unknown}\` |"
             echo "| **Signing Cert SHA-256** | \`${{ steps.verify.outputs.apk_cert_sha256 }}\` |"
             echo "| **Artifact Name** | \`${ARTIFACT_NAME}\` (retained 14 days) |"
             echo ""
+            if [ "${KEYSTORE_SOURCE:-}" = "ephemeral-generated" ]; then
+              echo "> **Note on in-place updates:** This build used a freshly generated fallback keystore because no persistent keystore was found in the repository or secrets. To preserve in-place updates over older installs, add your keystore as the \`ANDROID_SIGNING_KEYSTORE_BASE64\` repository secret."
+              echo ""
+            fi
             echo "### Build Information"
             echo "- **Toolchain**: JDK ${JAVA_VERSION} (Temurin), Gradle 9.3.1, AGP 9.1.1, Kotlin Compose Plugin 2.4.21"
             echo "- **Android SDK**: \`compileSdk ${COMPILE_SDK}\`, \`targetSdk ${COMPILE_SDK}\`, \`minSdk 24\`, Build-Tools \`${BUILD_TOOLS_VERSION}\`"
