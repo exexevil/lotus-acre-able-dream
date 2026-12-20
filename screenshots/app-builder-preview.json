@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Velour",
+      "hasCanvas": false,
+      "bodyTextLen": 77,
+      "bodyTextHash": "a4be9e68198bf8ebd8ba3f7c2690ffb561ed33942fb7180bd4e2d7af61dba6d6",
+      "bodyTextPrefix": "LISTENING ROOM Velour Opening your library Home Songs Albums Pla",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Velour",
+      "hasCanvas": false,
+      "bodyTextLen": 77,
+      "bodyTextHash": "a4be9e68198bf8ebd8ba3f7c2690ffb561ed33942fb7180bd4e2d7af61dba6d6",
+      "bodyTextPrefix": "LISTENING ROOM Velour Opening your library Home Songs Albums Pla",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}

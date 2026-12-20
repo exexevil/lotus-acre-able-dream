@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    @font-face {
+      font-family: "Cormorant Garamond";
+      src: url("./brand-fonts/CormorantGaramond[wght].ttf") format("truetype");
+      font-weight: 300 700;
+      font-style: normal;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 1200px;
+      height: 630px;
+      overflow: hidden;
+      background: #0C0D10;
+      color: #F4F0E6;
+      font-family: "Cormorant Garamond", "Liberation Serif", serif;
+    }
+    .glow {
+      position: absolute;
+      width: 780px;
+      height: 780px;
+      left: -40px;
+      top: -160px;
+      background: radial-gradient(circle, rgba(224, 161, 92, 0.20) 0%, rgba(224, 161, 92, 0.05) 36%, transparent 68%);
+    }
+    .glow-right {
+      position: absolute;
+      width: 520px;
+      height: 520px;
+      right: -80px;
+      bottom: -180px;
+      background: radial-gradient(circle, rgba(156, 150, 140, 0.14) 0%, transparent 70%);
+    }
+    .frame {
+      position: absolute;
+      inset: 34px 38px;
+      border-radius: 26px;
+      border: 1px solid rgba(224, 161, 92, 0.34);
+      background: linear-gradient(165deg, rgba(244, 240, 230, 0.065), rgba(244, 240, 230, 0.018) 48%, rgba(224, 161, 92, 0.035));
+      box-shadow: inset 0 1px 0 rgba(244, 240, 230, 0.10);
+    }
+    .lockup {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 56px;
+      padding: 0 72px;
+    }
+    .disc { flex: 0 0 auto; filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.45)); }
+    .word {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      min-width: 0;
+    }
+    .title {
+      font-weight: 500;
+      font-size: 188px;
+      line-height: 0.84;
+      letter-spacing: 0.04em;
+      color: #F4F0E6;
+    }
+    .rule {
+      width: 76px;
+      height: 1px;
+      margin: 26px 0 18px 6px;
+      background: #E0A15C;
+    }
+    .tag {
+      font-weight: 500;
+      font-size: 17px;
+      line-height: 1;
+      letter-spacing: 0.32em;
+      text-transform: uppercase;
+      color: #9C968C;
+      padding-left: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="glow-right"></div>
+  <div class="frame"></div>
+  <div class="lockup">
+    <svg class="disc" width="188" height="188" viewBox="0 0 214 214" aria-hidden="true">
+      <circle cx="107" cy="107" r="104" fill="#141518"/>
+      <circle cx="107" cy="107" r="102" fill="none" stroke="#E0A15C" stroke-width="2.2"/>
+      <circle cx="107" cy="107" r="88" fill="none" stroke="#9C968C" stroke-width="0.7" opacity="0.55"/>
+      <circle cx="107" cy="107" r="74" fill="none" stroke="#9C968C" stroke-width="0.7" opacity="0.42"/>
+      <circle cx="107" cy="107" r="60" fill="none" stroke="#9C968C" stroke-width="0.7" opacity="0.32"/>
+      <circle cx="107" cy="107" r="46" fill="none" stroke="#9C968C" stroke-width="0.7" opacity="0.24"/>
+      <circle cx="107" cy="107" r="30" fill="#F4F0E6"/>
+      <circle cx="107" cy="107" r="30" fill="none" stroke="#E0A15C" stroke-width="1"/>
+      <circle cx="107" cy="107" r="7.5" fill="#0C0D10"/>
+      <circle cx="107" cy="107" r="2.6" fill="#E0A15C"/>
+    </svg>
+    <div class="word">
+      <div class="title">Velour</div>
+      <div class="rule"></div>
+      <div class="tag">A private listening room</div>
+    </div>
+  </div>
+</body>
+</html>
