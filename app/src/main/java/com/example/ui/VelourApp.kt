@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.MusicSheet
 import com.example.data.Screen
+import com.example.data.toScreen
 import com.example.ui.components.SelectBar
 import com.example.ui.components.VelourDock
 import com.example.ui.components.VelourNavRail
@@ -61,11 +62,12 @@ fun VelourApp(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val progressSec by vm.progressSec.collectAsStateWithLifecycle()
 
-    BackHandler(enabled = state.playerOpen || state.stack.isNotEmpty() || state.screen != Screen.Home) {
+    val rootScreen = state.startupRootNav.toScreen()
+    BackHandler(enabled = state.playerOpen || state.stack.isNotEmpty() || state.screen != rootScreen) {
         when {
             state.playerOpen -> vm.setPlayerOpen(false)
             state.stack.isNotEmpty() -> vm.back()
-            state.screen != Screen.Home -> vm.tab(Screen.Home)
+            state.screen != rootScreen -> vm.tab(rootScreen)
         }
     }
 

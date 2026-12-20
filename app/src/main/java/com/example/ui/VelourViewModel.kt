@@ -24,8 +24,10 @@ import com.example.data.SyncStatus
 import com.example.data.Track
 import com.example.data.downscaleBytesToFile
 import com.example.data.paintCoverToFile
+import com.example.data.resolveStartupNavId
 import com.example.data.sampleAmbientColors
 import com.example.data.shuffleAfter
+import com.example.data.toScreen
 import com.example.permissions.PermissionManager
 import com.example.permissions.PermissionSnapshot
 import com.example.playback.AudioEngine
@@ -57,10 +59,12 @@ data class VelourUiState(
     val ready: Boolean = false,
     val importing: ImportProgress? = null,
     val tracks: List<Track> = emptyList(),
+    val trackById: Map<String, Track> = emptyMap(),
     val playlists: List<Playlist> = emptyList(),
     val settings: Settings = Settings(),
     val playback: PlaybackState = PlaybackState(),
     val screen: Screen = Screen.Home,
+    val startupRootNav: NavId = NavId.HOME,
     val stack: List<Screen> = emptyList(),
     val playerOpen: Boolean = false,
     val selected: List<String> = emptyList(),
@@ -122,7 +126,8 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             controller.tracks.collect { list ->
                 if (_uiState.value.ready) {
-                    _uiState.update { it.copy(tracks = list) }
+                    val map = list.associateBy { it.id }
+                    _uiState.update { it.copy(tracks = list, trackById = map) }
                 }
             }
         }
@@ -146,7 +151,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun refreshAmbientIfNeeded(trackId: String?) {
         val state = _uiState.value
-        val track = trackId?.let { id -> state.tracks.firstOrNull { it.id == id } }
+        val track = trackId?.let { state.trackById[it] }
         if (track?.artPath == null || !state.settings.dynamicColor) {
             if (state.ambient != null) _uiState.update { it.copy(ambient = null) }
             lastSampledArtKey = null
@@ -170,7 +175,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (!force && trackId == lastLoadedLyricsTrackId) return
-        val track = _uiState.value.tracks.firstOrNull { it.id == trackId } ?: return
+        val track = _uiState.value.trackById[trackId] ?: return
         lastLoadedLyricsTrackId = trackId
         lyricsJob?.cancel()
         lyricsJob = viewModelScope.launch {
@@ -190,15 +195,24 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
     private fun boot() {
         viewModelScope.launch {
             val settings = withContext(Dispatchers.IO) { db.loadSettings() }
+            val lastTab = withContext(Dispatchers.IO) { db.loadLastOpenedTab() }
             val history = withContext(Dispatchers.IO) { db.loadSearchHistory() }
             withContext(Dispatchers.IO) { runCatching { db.purgeDemoSketches() } }
 
             val loadedTracks = withContext(Dispatchers.IO) { db.allTracks() }
+            val trackMap = loadedTracks.associateBy { it.id }
             val loadedPlaylists = withContext(Dispatchers.IO) { db.allPlaylists() }
             val cacheBytes = withContext(Dispatchers.IO) { FileThumbCache.diskCacheSizeBytes(appContext) }
             val perms = PermissionManager.snapshot(appContext)
 
             controller.setTracks(loadedTracks)
+
+            val startupNav = resolveStartupNavId(
+                startupTab = settings.startupTab,
+                rememberLastTab = settings.rememberLastTab,
+                lastOpenedTab = lastTab,
+                navItems = settings.navItems,
+            )
 
             val shouldPromptNotif = perms.notificationsRuntimeRequired &&
                 !perms.notificationsGranted &&
@@ -209,10 +223,13 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                     settings = settings,
                     searchHistory = history,
                     tracks = loadedTracks,
+                    trackById = trackMap,
                     playlists = loadedPlaylists,
                     permissions = perms,
                     thumbCacheBytes = cacheBytes,
                     showNotifRationale = shouldPromptNotif,
+                    screen = startupNav.toScreen(),
+                    startupRootNav = startupNav,
                     ready = true,
                 )
             }
@@ -273,7 +290,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                 forceFull = forceFull,
             )
             controller.setTracks(res.tracks)
-            _uiState.update { it.copy(tracks = res.tracks) }
+            _uiState.update { it.copy(tracks = res.tracks, trackById = res.tracks.associateBy { t -> t.id }) }
             if (!silent) {
                 val msg = when {
                     res.added > 0 && res.updated > 0 -> "Synced: +${res.added} new, ${res.updated} updated."
@@ -459,7 +476,13 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
         var next = transform(prev)
         if (next.navItems.isEmpty()) next = next.copy(navItems = listOf(NavId.HOME))
         if (next.navItems.size > 5) next = next.copy(navItems = next.navItems.take(5))
-        _uiState.update { it.copy(settings = next) }
+        val resolvedRoot = resolveStartupNavId(
+            startupTab = next.startupTab,
+            rememberLastTab = next.rememberLastTab,
+            lastOpenedTab = if (next.rememberLastTab) db.loadLastOpenedTab() else null,
+            navItems = next.navItems,
+        )
+        _uiState.update { it.copy(settings = next, startupRootNav = resolvedRoot) }
         viewModelScope.launch(Dispatchers.IO) { db.saveSettings(next) }
         if (next.speed != prev.speed) engine.setSpeed(next.speed)
         if (next.repeatDefault != prev.repeatDefault && _uiState.value.playback.queueIds.isEmpty()) {
@@ -525,6 +548,23 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
 
     fun tab(screen: Screen) {
         _uiState.update { it.copy(screen = screen, stack = emptyList(), selecting = false, selected = emptyList()) }
+        val mainNav = NavId.entries.firstOrNull { nav ->
+            when (screen) {
+                is Screen.Home -> nav == NavId.HOME
+                is Screen.Songs -> nav == NavId.SONGS
+                is Screen.Albums -> nav == NavId.ALBUMS
+                is Screen.Artists -> nav == NavId.ARTISTS
+                is Screen.Folders -> nav == NavId.FOLDERS
+                is Screen.FileBrowser -> nav == NavId.FILES
+                is Screen.Playlists -> nav == NavId.PLAYLISTS
+                is Screen.Favorites -> nav == NavId.FAVORITES
+                is Screen.Search -> nav == NavId.SEARCH
+                else -> false
+            }
+        }
+        if (mainNav != null) {
+            viewModelScope.launch(Dispatchers.IO) { db.saveLastOpenedTab(mainNav) }
+        }
     }
 
     fun setPlayerOpen(open: Boolean) {
@@ -592,16 +632,16 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleFavorite(id: String) {
-        val current = _uiState.value.tracks.firstOrNull { it.id == id } ?: return
+        val current = _uiState.value.trackById[id] ?: return
         val nextFav = !current.favorite
         val updated = _uiState.value.tracks.map { if (it.id == id) it.copy(favorite = nextFav) else it }
         controller.setTracks(updated)
-        _uiState.update { it.copy(tracks = updated) }
+        _uiState.update { it.copy(tracks = updated, trackById = updated.associateBy { t -> t.id }) }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { db.patchFavorite(id, nextFav) }.onFailure {
                 val reverted = _uiState.value.tracks.map { if (it.id == id) it.copy(favorite = current.favorite) else it }
                 controller.setTracks(reverted)
-                _uiState.update { it.copy(tracks = reverted) }
+                _uiState.update { it.copy(tracks = reverted, trackById = reverted.associateBy { t -> t.id }) }
                 notify("Couldn't update favorites.")
             }
         }
@@ -735,7 +775,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
         val exists = cur.any { it.id == imported.id }
         val next = if (exists) cur.map { if (it.id == imported.id) imported else it } else cur + imported
         controller.setTracks(next)
-        _uiState.update { it.copy(tracks = next) }
+        _uiState.update { it.copy(tracks = next, trackById = next.associateBy { t -> t.id }) }
         ArtworkCache.evict(imported.artPath)
         controller.invalidateArtCache()
     }
@@ -851,6 +891,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { s ->
                     s.copy(
                         tracks = remainingTracks,
+                        trackById = remainingTracks.associateBy { it.id },
                         playlists = updatedPlaylists,
                         selected = s.selected.filter { it != id },
                     )
@@ -878,6 +919,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { s ->
             s.copy(
                 tracks = emptyList(),
+                trackById = emptyMap(),
                 playback = PlaybackState(speed = s.settings.speed, repeat = s.settings.repeatDefault),
                 playerOpen = false,
                 selected = emptyList(),

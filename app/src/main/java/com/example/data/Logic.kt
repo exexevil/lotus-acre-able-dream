@@ -171,3 +171,55 @@ fun titleFromFileName(name: String): Pair<String, String> {
         "" to (base.ifBlank { "Unknown title" })
     }
 }
+
+/**
+ * Resolves the initial navigation destination safely:
+ * - Honors rememberLastTab if enabled, otherwise startupTab.
+ * - Ensures the destination is present in the visible navigation bar.
+ * - Falls back to HOME (if visible) or the first visible destination.
+ */
+fun resolveStartupNavId(
+    startupTab: NavId,
+    rememberLastTab: Boolean,
+    lastOpenedTab: NavId?,
+    navItems: List<NavId>,
+): NavId {
+    val preferred = if (rememberLastTab && lastOpenedTab != null) lastOpenedTab else startupTab
+    if (navItems.isEmpty()) return NavId.HOME
+    if (preferred in navItems) return preferred
+    if (NavId.HOME in navItems) return NavId.HOME
+    return navItems.first()
+}
+
+/**
+ * Calculates the updated current playback index when a queue item moves from [from] to [to].
+ * Preserves identity of the currently playing track even when duplicate track IDs exist.
+ */
+fun adjustIndexAfterMove(currentIndex: Int, from: Int, to: Int, size: Int): Int {
+    if (size <= 0) return 0
+    if (from == to || from !in 0 until size || to !in 0 until size) {
+        return currentIndex.coerceIn(0, size - 1)
+    }
+    return when {
+        currentIndex == from -> to
+        from < currentIndex && to >= currentIndex -> currentIndex - 1
+        from > currentIndex && to <= currentIndex -> currentIndex + 1
+        else -> currentIndex
+    }.coerceIn(0, size - 1)
+}
+
+/**
+ * Maps a normalized vertical volume delta in [-1, 1] onto an integer AudioManager step.
+ */
+fun computeTargetVolumeStep(
+    startVolume: Int,
+    cumulativeDeltaFraction: Float,
+    minVolume: Int,
+    maxVolume: Int,
+): Int {
+    if (maxVolume <= minVolume) return minVolume
+    val span = (maxVolume - minVolume).toFloat()
+    val raw = startVolume + cumulativeDeltaFraction * span
+    return kotlin.math.round(raw).toInt().coerceIn(minVolume, maxVolume)
+}
+

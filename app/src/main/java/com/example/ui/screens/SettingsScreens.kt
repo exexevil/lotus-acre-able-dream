@@ -54,10 +54,13 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.Accent
 import com.example.data.ArtworkSize
+import com.example.data.ArtworkTransitionStyle
 import com.example.data.DensityMode
+import com.example.data.GestureSensitivity
 import com.example.data.HomeSection
 import com.example.data.LyricsHighlightStyle
 import com.example.data.MiniStyle
+import com.example.data.MotionIntensity
 import com.example.data.NavId
 import com.example.data.NavIndicator
 import com.example.data.NavSpringStyle
@@ -635,6 +638,7 @@ fun SettingsDetailView(
                 }
 
                 SettingsPage.PLAYER -> {
+                    SettingGroupHeader("Layout & controls")
                     SettingChoiceRow(
                         label = "Style",
                         selected = s.playerStyle,
@@ -668,9 +672,82 @@ fun SettingsDetailView(
                     SettingToggleRow("Shuffle button", checked = s.showShuffle) { v -> vm.patchSettings { it.copy(showShuffle = v) } }
                     SettingToggleRow("Repeat button", checked = s.showRepeat) { v -> vm.patchSettings { it.copy(showRepeat = v) } }
                     SettingToggleRow("Favorite button", checked = s.showFavorite) { v -> vm.patchSettings { it.copy(showFavorite = v) } }
+
+                    SettingGroupHeader("Full-screen gestures")
+                    SettingToggleRow(
+                        label = "Vertical volume gesture",
+                        detail = "Swipe up or down over album artwork to adjust media volume.",
+                        checked = s.playerVolumeGesture,
+                        onToggle = { v -> vm.patchSettings { it.copy(playerVolumeGesture = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Horizontal track swipe",
+                        detail = "Swipe left for next track, right for previous on artwork.",
+                        checked = s.playerSwipeTrack,
+                        onToggle = { v -> vm.patchSettings { it.copy(playerSwipeTrack = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Downward swipe to minimize",
+                        detail = "Drag down from the top header or handle to close the player.",
+                        checked = s.playerSwipeDownDismiss,
+                        onToggle = { v -> vm.patchSettings { it.copy(playerSwipeDownDismiss = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Double-tap artwork to play/pause",
+                        checked = s.playerDoubleTapPlayPause,
+                        onToggle = { v -> vm.patchSettings { it.copy(playerDoubleTapPlayPause = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Long-press artwork for track menu",
+                        checked = s.playerLongPressMenu,
+                        onToggle = { v -> vm.patchSettings { it.copy(playerLongPressMenu = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Gesture sensitivity",
+                        detail = "Adjusts swipe distance thresholds across player gestures.",
+                        selected = s.gestureSensitivity,
+                        options = GestureSensitivity.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(gestureSensitivity = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Gesture haptics",
+                        detail = "Subtle tactile ticks for volume steps, skips, and dismiss.",
+                        checked = s.gestureHaptics,
+                        onToggle = { v -> vm.patchSettings { it.copy(gestureHaptics = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Show glass volume indicator",
+                        checked = s.showVolumeIndicator,
+                        onToggle = { v -> vm.patchSettings { it.copy(showVolumeIndicator = v) } },
+                    )
+
+                    SettingGroupHeader("Visual experience")
+                    SettingToggleRow(
+                        label = "Player motion",
+                        detail = "Lightweight playback-aware glow and breath animation. No audio capture.",
+                        checked = s.playerMotionEnabled,
+                        onToggle = { v -> vm.patchSettings { it.copy(playerMotionEnabled = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Animation intensity",
+                        selected = s.motionIntensity,
+                        options = MotionIntensity.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(motionIntensity = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Artwork ambient glow",
+                        checked = s.artworkGlow,
+                        onToggle = { v -> vm.patchSettings { it.copy(artworkGlow = v) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Artwork transition",
+                        selected = s.artworkTransitionStyle,
+                        options = ArtworkTransitionStyle.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(artworkTransitionStyle = v) } },
+                    )
                     SettingToggleRow(
                         label = "Gradient motion",
-                        detail = "Pauses when the player is closed or motion is reduced.",
+                        detail = "Pauses when paused, closed, or when reduce motion is active.",
                         checked = s.gradientAnim,
                         onToggle = { v -> vm.patchSettings { it.copy(gradientAnim = v) } },
                     )
@@ -678,6 +755,7 @@ fun SettingsDetailView(
                 }
 
                 SettingsPage.MINI -> {
+                    SettingGroupHeader("Appearance")
                     SettingChoiceRow(
                         label = "Style",
                         selected = s.miniStyle,
@@ -695,9 +773,54 @@ fun SettingsDetailView(
                     SettingToggleRow("Progress line", checked = s.miniProgress) { v -> vm.patchSettings { it.copy(miniProgress = v) } }
                     SettingToggleRow("Gradient motion", checked = s.miniGradient) { v -> vm.patchSettings { it.copy(miniGradient = v) } }
                     SettingToggleRow("Compact height", checked = s.miniCompact) { v -> vm.patchSettings { it.copy(miniCompact = v) } }
+
+                    SettingGroupHeader("Mini-player gestures")
+                    SettingToggleRow(
+                        label = "Horizontal track swipe",
+                        detail = "Swipe left for next track, right for previous.",
+                        checked = s.miniSwipeTrack,
+                        onToggle = { v -> vm.patchSettings { it.copy(miniSwipeTrack = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Swipe up to expand",
+                        detail = "Pull upward on the mini-player to open the full player.",
+                        checked = s.miniSwipeUpExpand,
+                        onToggle = { v -> vm.patchSettings { it.copy(miniSwipeUpExpand = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Double-tap to play/pause",
+                        detail = "Off keeps single-tap opening instant with zero delay.",
+                        checked = s.miniDoubleTapPlayPause,
+                        onToggle = { v -> vm.patchSettings { it.copy(miniDoubleTapPlayPause = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Gesture haptics",
+                        checked = s.miniHaptics,
+                        onToggle = { v -> vm.patchSettings { it.copy(miniHaptics = v) } },
+                    )
                 }
 
                 SettingsPage.NAVIGATION -> {
+                    SettingGroupHeader("Startup")
+                    SettingChoiceRow(
+                        label = "Default launch screen",
+                        detail = if (s.startupTab in s.navItems) {
+                            "Opens directly to ${s.startupTab.label} when launching Whisper."
+                        } else {
+                            "${s.startupTab.label} is hidden from the bar. Fallback will be used until shown again."
+                        },
+                        selected = s.startupTab,
+                        options = NavId.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(startupTab = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Remember last opened tab",
+                        detail = "Reopens your last main tab instead of the fixed launch screen.",
+                        checked = s.rememberLastTab,
+                        onToggle = { v -> vm.patchSettings { it.copy(rememberLastTab = v) } },
+                    )
+
+                    SettingGroupHeader("Navigation bar")
                     Text(
                         "Up to five destinations. Home stays if you hide everything else.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -730,6 +853,8 @@ fun SettingsDetailView(
                         options = NavIndicator.entries.map { it to it.label },
                         onSelect = { v -> vm.patchSettings { it.copy(navIndicator = v) } },
                     )
+
+                    SettingGroupHeader("Drag physics")
                     SettingToggleRow(
                         label = "Finger-following drag",
                         detail = "Drag horizontally along the bottom bar to switch screens smoothly.",
@@ -1153,3 +1278,17 @@ private fun SyncStatItem(label: String, value: String) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = t.muted)
     }
 }
+
+@Composable
+private fun SettingGroupHeader(title: String) {
+    val t = Velour.tokens
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = t.accent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp, bottom = 6.dp),
+    )
+}
+

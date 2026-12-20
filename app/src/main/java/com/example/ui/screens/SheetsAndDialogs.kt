@@ -68,38 +68,45 @@ fun SheetsAndDialogsHost(
             containerColor = t.surface,
             contentColor = t.fg,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp)
-                    .padding(bottom = 28.dp),
-            ) {
-                val title = when (sheet) {
-                    is MusicSheet.Queue -> "Queue"
-                    is MusicSheet.Sort -> "Sort"
-                    is MusicSheet.Speed -> "Speed"
-                    is MusicSheet.Sleep -> "Sleep"
-                    is MusicSheet.PickPlaylist -> "Add to playlist"
-                    is MusicSheet.NewPlaylist -> "New playlist"
-                    is MusicSheet.TrackMenu -> state.tracks.firstOrNull { it.id == sheet.trackId }?.title ?: "Track"
-                }
-
-                Row(
+            if (sheet is MusicSheet.Queue) {
+                QueueSheetContent(
+                    state = state,
+                    vm = vm,
+                    onClose = { vm.setSheet(null) },
+                )
+            } else {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 22.dp)
+                        .padding(bottom = 28.dp),
                 ) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, color = t.fg, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { vm.setSheet(null) }) {
-                        Text("Close", color = t.muted)
+                    val title = when (sheet) {
+                        is MusicSheet.Queue -> "Queue"
+                        is MusicSheet.Sort -> "Sort"
+                        is MusicSheet.Speed -> "Speed"
+                        is MusicSheet.Sleep -> "Sleep"
+                        is MusicSheet.PickPlaylist -> "Add to playlist"
+                        is MusicSheet.NewPlaylist -> "New playlist"
+                        is MusicSheet.TrackMenu -> state.trackById[sheet.trackId]?.title ?: "Track"
                     }
-                }
 
-                when (sheet) {
-                    is MusicSheet.Queue -> QueueList(state, vm)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(title, style = MaterialTheme.typography.titleLarge, color = t.fg, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { vm.setSheet(null) }) {
+                            Text("Close", color = t.muted)
+                        }
+                    }
+
+                    when (sheet) {
+                        is MusicSheet.Queue -> Unit
 
                     is MusicSheet.Sort -> {
                         SortKey.entries.forEach { key ->
@@ -194,7 +201,7 @@ fun SheetsAndDialogsHost(
                     }
 
                     is MusicSheet.TrackMenu -> {
-                        val track = state.tracks.firstOrNull { it.id == sheet.trackId }
+                        val track = state.trackById[sheet.trackId]
                         if (track != null) {
                             SheetAction("Play") { vm.playIds(listOf(track.id), track.id); vm.setSheet(null) }
                             SheetAction("Play next") { vm.engine.playNext(track.id); vm.notify("Will play next."); vm.setSheet(null) }
@@ -285,6 +292,7 @@ fun SheetsAndDialogsHost(
                         ) {
                             Text("Save")
                         }
+                    }
                     }
                 }
             }

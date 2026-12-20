@@ -459,6 +459,26 @@ class VelourDatabase(context: Context) :
                 lyricsFontSize = j.optInt("lyricsFontSize", d.lyricsFontSize).coerceIn(14, 28),
                 lyricsHighlightStyle = LyricsHighlightStyle.fromKey(j.optString("lyricsHighlightStyle", d.lyricsHighlightStyle.key)),
                 lyricsAutoScroll = j.optBoolean("lyricsAutoScroll", d.lyricsAutoScroll),
+                startupTab = NavId.fromKey(j.optString("startupTab", d.startupTab.key)) ?: d.startupTab,
+                rememberLastTab = j.optBoolean("rememberLastTab", d.rememberLastTab),
+                playerVolumeGesture = j.optBoolean("playerVolumeGesture", d.playerVolumeGesture),
+                playerSwipeTrack = j.optBoolean("playerSwipeTrack", d.playerSwipeTrack),
+                playerSwipeDownDismiss = j.optBoolean("playerSwipeDownDismiss", d.playerSwipeDownDismiss),
+                playerDoubleTapPlayPause = j.optBoolean("playerDoubleTapPlayPause", d.playerDoubleTapPlayPause),
+                playerLongPressMenu = j.optBoolean("playerLongPressMenu", d.playerLongPressMenu),
+                gestureSensitivity = GestureSensitivity.fromKey(j.optString("gestureSensitivity", d.gestureSensitivity.key)),
+                gestureHaptics = j.optBoolean("gestureHaptics", d.gestureHaptics),
+                showVolumeIndicator = j.optBoolean("showVolumeIndicator", d.showVolumeIndicator),
+                miniSwipeTrack = j.optBoolean("miniSwipeTrack", d.miniSwipeTrack),
+                miniSwipeUpExpand = j.optBoolean("miniSwipeUpExpand", d.miniSwipeUpExpand),
+                miniDoubleTapPlayPause = j.optBoolean("miniDoubleTapPlayPause", d.miniDoubleTapPlayPause),
+                miniHaptics = j.optBoolean("miniHaptics", d.miniHaptics),
+                playerMotionEnabled = j.optBoolean("playerMotionEnabled", d.playerMotionEnabled),
+                motionIntensity = MotionIntensity.fromKey(j.optString("motionIntensity", d.motionIntensity.key)),
+                artworkGlow = j.optBoolean("artworkGlow", d.artworkGlow),
+                artworkTransitionStyle = ArtworkTransitionStyle.fromKey(
+                    j.optString("artworkTransitionStyle", d.artworkTransitionStyle.key)
+                ),
             )
         } catch (_: Throwable) {
             Settings()
@@ -529,8 +549,32 @@ class VelourDatabase(context: Context) :
             put("lyricsFontSize", s.lyricsFontSize)
             put("lyricsHighlightStyle", s.lyricsHighlightStyle.key)
             put("lyricsAutoScroll", s.lyricsAutoScroll)
+            put("startupTab", s.startupTab.key)
+            put("rememberLastTab", s.rememberLastTab)
+            put("playerVolumeGesture", s.playerVolumeGesture)
+            put("playerSwipeTrack", s.playerSwipeTrack)
+            put("playerSwipeDownDismiss", s.playerSwipeDownDismiss)
+            put("playerDoubleTapPlayPause", s.playerDoubleTapPlayPause)
+            put("playerLongPressMenu", s.playerLongPressMenu)
+            put("gestureSensitivity", s.gestureSensitivity.key)
+            put("gestureHaptics", s.gestureHaptics)
+            put("showVolumeIndicator", s.showVolumeIndicator)
+            put("miniSwipeTrack", s.miniSwipeTrack)
+            put("miniSwipeUpExpand", s.miniSwipeUpExpand)
+            put("miniDoubleTapPlayPause", s.miniDoubleTapPlayPause)
+            put("miniHaptics", s.miniHaptics)
+            put("playerMotionEnabled", s.playerMotionEnabled)
+            put("motionIntensity", s.motionIntensity.key)
+            put("artworkGlow", s.artworkGlow)
+            put("artworkTransitionStyle", s.artworkTransitionStyle.key)
         }
         prefs.edit().putString(KEY_SETTINGS, j.toString()).apply()
+    }
+
+    fun loadLastOpenedTab(): NavId? = NavId.fromKey(prefs.getString(KEY_LAST_TAB, null))
+
+    fun saveLastOpenedTab(navId: NavId) {
+        prefs.edit().putString(KEY_LAST_TAB, navId.key).apply()
     }
 
     fun loadSession(): SessionState? {
@@ -684,6 +728,7 @@ class VelourDatabase(context: Context) :
         private const val KEY_SYNC_UPDATED = "sync_last_updated"
         private const val KEY_SYNC_MISSING = "sync_last_missing"
         private const val KEY_SYNC_TOTAL = "sync_last_total"
+        private const val KEY_LAST_TAB = "velour_last_tab"
         private val LEGACY_SKETCH_IDS = listOf(
             "sketch-brass",
             "sketch-night",

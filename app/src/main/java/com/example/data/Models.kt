@@ -169,6 +169,36 @@ enum class LyricsHighlightStyle(val key: String, val label: String) {
     }
 }
 
+enum class GestureSensitivity(val key: String, val label: String, val thresholdFactor: Float) {
+    GENTLE("gentle", "Gentle", 1.25f),
+    NORMAL("normal", "Normal", 1.0f),
+    SNAPPY("snappy", "Snappy", 0.72f);
+
+    companion object {
+        fun fromKey(k: String?): GestureSensitivity = entries.firstOrNull { it.key == k } ?: NORMAL
+    }
+}
+
+enum class MotionIntensity(val key: String, val label: String, val scaleFactor: Float) {
+    SUBTLE("subtle", "Subtle", 0.65f),
+    BALANCED("balanced", "Balanced", 1.0f),
+    EXPRESSIVE("expressive", "Expressive", 1.4f);
+
+    companion object {
+        fun fromKey(k: String?): MotionIntensity = entries.firstOrNull { it.key == k } ?: SUBTLE
+    }
+}
+
+enum class ArtworkTransitionStyle(val key: String, val label: String) {
+    CROSSFADE("crossfade", "Fade"),
+    SLIDE("slide", "Slide"),
+    SCALE("scale", "Scale");
+
+    companion object {
+        fun fromKey(k: String?): ArtworkTransitionStyle = entries.firstOrNull { it.key == k } ?: CROSSFADE
+    }
+}
+
 enum class SortKey(val key: String, val label: String) {
     TITLE("title", "Title"),
     ARTIST("artist", "Artist"),
@@ -230,9 +260,9 @@ enum class SettingsPage(val key: String, val label: String, val detail: String) 
     PERMISSIONS("permissions", "Permissions", "Notifications, all files, media audio"),
     STORAGE("storage", "Storage & files", "File browser, thumbnails, scanning"),
     HOME("home", "Home", "Sections, order, artwork size"),
-    PLAYER("player", "Player", "Layout, motion, controls"),
-    MINI("mini", "Mini player", "Style and what stays visible"),
-    NAVIGATION("navigation", "Navigation", "Bar items, drag physics, haptics"),
+    PLAYER("player", "Player", "Layout, gestures, motion, controls"),
+    MINI("mini", "Mini player", "Style, swipe gestures, visibility"),
+    NAVIGATION("navigation", "Navigation", "Startup screen, bar items, drag physics"),
     PLAYBACK("playback", "Playback", "Resume, speed, shuffle, repeat"),
     LIBRARY("library", "Library", "Files, folders, sorting"),
     PERFORMANCE("performance", "Performance", "Motion, artwork, thumbnail cache"),
@@ -378,6 +408,28 @@ data class Settings(
     val lyricsFontSize: Int = 20,
     val lyricsHighlightStyle: LyricsHighlightStyle = LyricsHighlightStyle.GLOW,
     val lyricsAutoScroll: Boolean = true,
+    // Startup navigation preferences
+    val startupTab: NavId = NavId.HOME,
+    val rememberLastTab: Boolean = false,
+    // Full-screen player gesture preferences
+    val playerVolumeGesture: Boolean = true,
+    val playerSwipeTrack: Boolean = true,
+    val playerSwipeDownDismiss: Boolean = true,
+    val playerDoubleTapPlayPause: Boolean = true,
+    val playerLongPressMenu: Boolean = true,
+    val gestureSensitivity: GestureSensitivity = GestureSensitivity.NORMAL,
+    val gestureHaptics: Boolean = true,
+    val showVolumeIndicator: Boolean = true,
+    // Mini-player gesture preferences
+    val miniSwipeTrack: Boolean = true,
+    val miniSwipeUpExpand: Boolean = true,
+    val miniDoubleTapPlayPause: Boolean = false,
+    val miniHaptics: Boolean = true,
+    // Lightweight decorative player motion preferences
+    val playerMotionEnabled: Boolean = true,
+    val motionIntensity: MotionIntensity = MotionIntensity.SUBTLE,
+    val artworkGlow: Boolean = true,
+    val artworkTransitionStyle: ArtworkTransitionStyle = ArtworkTransitionStyle.CROSSFADE,
 )
 
 @Immutable
@@ -389,6 +441,7 @@ data class PlaybackState(
     val repeat: RepeatMode = RepeatMode.OFF,
     val speed: Float = 1f,
     val playing: Boolean = false,
+    val preparing: Boolean = false,
     val error: String? = null,
 )
 

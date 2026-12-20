@@ -30,6 +30,9 @@ class PlaybackController private constructor(context: Context) {
     private val _tracks = MutableStateFlow<List<Track>>(emptyList())
     val tracks: StateFlow<List<Track>> = _tracks.asStateFlow()
 
+    @Volatile
+    private var trackMap: Map<String, Track> = emptyMap()
+
     private val _eqConfig = MutableStateFlow(effectsEngine.config)
     val eqConfig: StateFlow<EqualizerConfig> = _eqConfig.asStateFlow()
 
@@ -44,22 +47,30 @@ class PlaybackController private constructor(context: Context) {
     val engine: AudioEngine = AudioEngine(
         context = appContext,
         resolveAudioFile = { id -> resolvePlayableFile(id) },
-        resolveTrack = { id -> _tracks.value.firstOrNull { it.id == id } },
+        resolveTrack = { id -> trackMap[id] },
         resolveArtBitmap = { path -> loadNotificationArt(path) },
         onSessionSave = { session -> db.saveSession(session) },
         onProgressSave = { id, pos ->
-            _tracks.value = _tracks.value.map { if (it.id == id) it.copy(lastPosition = pos) else it }
+            val current = trackMap[id]
+            if (current != null) {
+                val updated = current.copy(lastPosition = pos)
+                val nextMap = trackMap.toMutableMap()
+                nextMap[id] = updated
+                trackMap = nextMap
+            }
             ioScope.launch { runCatching { db.patchPosition(id, pos) } }
         },
         onPlayed = { id ->
             val now = System.currentTimeMillis()
             var nextCount = 0
-            _tracks.value = _tracks.value.map {
+            val nextList = _tracks.value.map {
                 if (it.id == id) {
                     nextCount = it.playCount + 1
                     it.copy(playCount = nextCount, lastPlayed = now, lastPosition = 0.0)
                 } else it
             }
+            trackMap = nextList.associateBy { it.id }
+            _tracks.value = nextList
             val countToSave = nextCount
             ioScope.launch { runCatching { db.patchPlayed(id, countToSave, now) } }
         },
@@ -77,7 +88,7 @@ class PlaybackController private constructor(context: Context) {
     private fun resolvePlayableFile(id: String): File {
         val privateFile = db.audioFileFor(id)
         if (privateFile.exists() && privateFile.length() > 0L) return privateFile
-        val track = _tracks.value.firstOrNull { it.id == id }
+        val track = trackMap[id]
         val sourceFile = track?.sourcePath?.let { File(it) }
         if (sourceFile != null && sourceFile.exists() && sourceFile.length() > 0L) {
             return sourceFile
@@ -94,12 +105,13 @@ class PlaybackController private constructor(context: Context) {
     }
 
     fun setTracks(list: List<Track>) {
+        trackMap = list.associateBy { it.id }
         _tracks.value = list
     }
 
     fun currentTrack(): Track? {
         val id = engine.playback.value.trackId ?: return null
-        return _tracks.value.firstOrNull { it.id == id }
+        return trackMap[id]
     }
 
     fun currentArtBitmap(): Bitmap? = loadNotificationArt(currentTrack()?.artPath)

@@ -15,6 +15,7 @@ import com.example.data.PlaybackState
 import com.example.data.RepeatMode
 import com.example.data.SessionState
 import com.example.data.Track
+import com.example.data.adjustIndexAfterMove
 import com.example.data.shuffleAfter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,7 @@ class AudioEngine(
     private var repeat = RepeatMode.OFF
     private var speed = 1f
     private var playing = false
+    private var preparing = false
     private var error: String? = null
     private var pendingSeekSec: Double? = null
     private var countedId: String? = null
@@ -110,6 +112,7 @@ class AudioEngine(
         repeat = repeat,
         speed = speed,
         playing = playing,
+        preparing = preparing,
         error = error,
     )
 
@@ -127,15 +130,15 @@ class AudioEngine(
         )
     }
 
-    private fun emit() {
+    private fun emit(includeMetadata: Boolean = true) {
         val pb = currentPlayback()
         _playback.value = pb
         persistSession()
-        syncMediaSession()
+        syncMediaSession(includeMetadata = includeMetadata)
         onStateChangedForNotification(pb.trackId != null, pb.playing)
     }
 
-    private fun syncMediaSession() {
+    private fun syncMediaSession(includeMetadata: Boolean = true) {
         val id = queueIds.getOrNull(index)
         val track = id?.let { resolveTrack(it) }
         if (track == null) {
@@ -147,16 +150,18 @@ class AudioEngine(
             mediaSession.setMetadata(null)
             return
         }
-        val metaBuilder = MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, track.title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, track.artist)
-            .putString(MediaMetadata.METADATA_KEY_ALBUM, track.album)
-            .putLong(MediaMetadata.METADATA_KEY_DURATION, (track.duration * 1000.0).toLong())
-        resolveArtBitmap(track.artPath)?.let { art ->
-            metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
-            metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, art)
+        if (includeMetadata) {
+            val metaBuilder = MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, track.title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, track.artist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, track.album)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, (track.duration * 1000.0).toLong())
+            resolveArtBitmap(track.artPath)?.let { art ->
+                metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+                metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, art)
+            }
+            mediaSession.setMetadata(metaBuilder.build())
         }
-        mediaSession.setMetadata(metaBuilder.build())
 
         val actions = AndroidPlaybackState.ACTION_PLAY or
             AndroidPlaybackState.ACTION_PAUSE or
@@ -165,7 +170,11 @@ class AudioEngine(
             AndroidPlaybackState.ACTION_SKIP_TO_PREVIOUS or
             AndroidPlaybackState.ACTION_SEEK_TO or
             AndroidPlaybackState.ACTION_STOP
-        val stateCode = if (playing) AndroidPlaybackState.STATE_PLAYING else AndroidPlaybackState.STATE_PAUSED
+        val stateCode = when {
+            preparing -> AndroidPlaybackState.STATE_BUFFERING
+            playing -> AndroidPlaybackState.STATE_PLAYING
+            else -> AndroidPlaybackState.STATE_PAUSED
+        }
         mediaSession.setPlaybackState(
             AndroidPlaybackState.Builder()
                 .setActions(actions)
@@ -230,6 +239,7 @@ class AudioEngine(
     private fun releasePlayer() {
         progressJob?.cancel()
         prepared = false
+        preparing = false
         mediaPlayer?.let { mp ->
             try {
                 if (mp.isPlaying) mp.stop()
@@ -263,6 +273,7 @@ class AudioEngine(
         if (id == null) {
             releasePlayer()
             playing = false
+            preparing = false
             emit()
             return
         }
@@ -279,6 +290,7 @@ class AudioEngine(
         if (!canPlayFile && mediaUri == null) {
             error = "This audio file is missing on device."
             playing = false
+            preparing = false
             emit()
             if (autoplay && index < queueIds.lastIndex) {
                 index += 1
@@ -289,6 +301,7 @@ class AudioEngine(
 
         releasePlayer()
         error = null
+        preparing = true
         _progressSec.value = 0.0
 
         if (countedId != id) {
@@ -307,6 +320,7 @@ class AudioEngine(
         mp.setOnPreparedListener { readyMp ->
             if (token != loadToken) return@setOnPreparedListener
             prepared = true
+            preparing = false
             // Attach real native Equalizer/BassBoost/Virtualizer/LoudnessEnhancer to active session
             runCatching { effectsEngine.attachToSession(readyMp.audioSessionId) }
             val seekTo = pendingSeekSec
@@ -375,6 +389,7 @@ class AudioEngine(
             error = "This audio couldn't be played."
             playing = false
             prepared = false
+            preparing = false
             emit()
             true
         }
@@ -400,12 +415,14 @@ class AudioEngine(
                 } else {
                     error = "This audio couldn't be played."
                     playing = false
+                    preparing = false
                     releasePlayer()
                     emit()
                 }
             } catch (_: Throwable) {
                 error = "This audio couldn't be played."
                 playing = false
+                preparing = false
                 releasePlayer()
                 emit()
             }
@@ -523,7 +540,13 @@ class AudioEngine(
         }
         _progressSec.value = clamped
         queueIds.getOrNull(index)?.let { onProgressSave(it, clamped) }
-        syncMediaSession()
+        syncMediaSession(includeMetadata = false)
+    }
+
+    fun retryCurrent() {
+        if (queueIds.isEmpty()) return
+        countedId = null
+        loadCurrent(true)
     }
 
     fun setSpeed(value: Float) {
@@ -600,11 +623,11 @@ class AudioEngine(
 
     fun move(from: Int, to: Int) {
         if (from == to || from < 0 || to < 0 || from >= queueIds.size || to >= queueIds.size) return
-        val current = queueIds.getOrNull(index)
+        val size = queueIds.size
         val item = queueIds.removeAt(from)
         queueIds.add(to, item)
-        index = queueIds.indexOf(current).coerceAtLeast(0)
-        emit()
+        index = adjustIndexAfterMove(index, from, to, size)
+        emit(includeMetadata = false)
     }
 
     fun clear() {
@@ -612,6 +635,7 @@ class AudioEngine(
         queueIds.clear()
         index = 0
         playing = false
+        preparing = false
         error = null
         releasePlayer()
         abandonAudioFocus()
