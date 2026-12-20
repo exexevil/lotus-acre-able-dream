@@ -66,6 +66,7 @@ jobs:
               const url = process.env.CLEAN_URL;
               let html = fs.readFileSync("_site/index.html", "utf8");
               html = html.replace(/content="\.\/assets\/og-preview\.png"/g, `content="${url}/assets/og-preview.png"`);
+              html = html.replace(/"url":\s*"https:\/\/exexevil\.github\.io\/lotus-acre-able-dream\/"/g, `"url": "${url}/"`);
               html = html.replace("</head>", `  <link rel="canonical" href="${url}/">\n  <meta property="og:url" content="${url}/">\n</head>`);
               fs.writeFileSync("_site/index.html", html, "utf8");
             '
@@ -106,14 +107,16 @@ jobs:
             echo "| Field | Value |"
             echo "| --- | --- |"
             echo "| Site | VELOUR — Feel Every Frequency |"
+            echo "| Official Website | [${PAGES_BASE_URL}](${PAGES_BASE_URL}) |"
+            echo "| Repository | [exexevil/lotus-acre-able-dream](https://github.com/exexevil/lotus-acre-able-dream) |"
+            echo "| Android APK Workflow | [android-apk.yml](https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml) |"
             echo "| Output Folder | \`_site\` (from \`website/\`) |"
             echo "| Files Packaged | ${FILE_COUNT} |"
             echo "| Total Size | ${SITE_SIZE} |"
-            echo "| Pages URL | ${PAGES_BASE_URL} |"
             echo "| Build Date | $(date -u '+%Y-%m-%d %H:%M:%S UTC') |"
           } >> "$GITHUB_STEP_SUMMARY"
         env:
-          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url || 'Configured after enabling GitHub Pages' }}
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url || 'https://exexevil.github.io/lotus-acre-able-dream/' }}
 
   deploy:
     name: Deploy to GitHub Pages
@@ -133,5 +136,9 @@ jobs:
           {
             echo "### Deployment Complete"
             echo ""
-            echo "VELOUR is live at: ${{ steps.deployment.outputs.page_url }}"
+            echo "**Official VELOUR Website:** [${{ steps.deployment.outputs.page_url }}](${{ steps.deployment.outputs.page_url }})"
+            echo ""
+            echo "- [GitHub Repository](https://github.com/exexevil/lotus-acre-able-dream)"
+            echo "- [Android APK Builds](https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml)"
+            echo "- [Releases](https://github.com/exexevil/lotus-acre-able-dream/releases)"
           } >> "$GITHUB_STEP_SUMMARY"

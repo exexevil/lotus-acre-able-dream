@@ -256,6 +256,7 @@ jobs:
             echo "| Field | Value |"
             echo "| :--- | :--- |"
             echo "| **Application Name** | ${APP_NAME} |"
+            echo "| **Official Website** | [exexevil.github.io/lotus-acre-able-dream](https://exexevil.github.io/lotus-acre-able-dream/) |"
             echo "| **Application ID** | \`${{ steps.detect.outputs.app_id }}\` |"
             echo "| **Version** | \`${{ steps.detect.outputs.version_name }}\` (code \`${{ steps.detect.outputs.version_code }}\`) |"
             echo "| **Build Date** | ${BUILD_DATE} |"

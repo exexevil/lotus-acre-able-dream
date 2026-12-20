@@ -1,5 +1,5 @@
 /* ==========================================================================
-   VELOUR — Lightweight Interactive Scripts
+   VELOUR — Modern Interactive Website Scripts
    Zero dependencies · Reduced-motion aware · Fast initial load
    ========================================================================== */
 (function () {
@@ -8,7 +8,18 @@
   const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const cfg = window.VELOUR_CONFIG || {};
 
-  // ---- 1. Apply Configurable Release Metadata ----
+  // ---- Toast helper ----
+  const toastEl = document.getElementById("toast");
+  let toastTimer = null;
+  function showToast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+  }
+
+  // ---- 1. Apply Configurable Release & Website Metadata ----
   function applyConfig() {
     const setText = (id, value) => {
       const el = document.getElementById(id);
@@ -32,13 +43,19 @@
     }
     if (cfg.packageId) setText("dlPackage", cfg.packageId);
 
-    const repoUrl = cfg.githubRepoUrl || "https://github.com";
+    const repoUrl = cfg.githubRepoUrl || "https://github.com/exexevil/lotus-acre-able-dream";
     const releasesUrl = cfg.githubReleasesUrl || repoUrl;
     const actionsUrl = cfg.githubActionsUrl || repoUrl;
+    const siteUrl = cfg.websiteUrl || window.location.href;
     setHref("repoLinkBtn", repoUrl);
     setHref("actionsDownloadBtn", actionsUrl);
     setHref("footerReleasesLink", releasesUrl);
     setHref("footerActionsLink", actionsUrl);
+    setHref("footerWebsiteBtn", siteUrl);
+    try {
+      const u = new URL(siteUrl);
+      setText("footerWebsiteBtn", (u.host + u.pathname).replace(/\/$/, ""));
+    } catch (_) {}
 
     const primaryBtn = document.getElementById("primaryDownloadBtn");
     const primaryLabel = document.getElementById("primaryDownloadLabel");
@@ -50,7 +67,7 @@
         primaryBtn.setAttribute("download", "");
         primaryLabel.textContent = `Download APK (${cfg.version ? "v" + cfg.version.replace(/^v/, "") : "Latest"})`;
         if (releaseNote) {
-          releaseNote.innerHTML = `Direct release APK ready (${cfg.releaseDate || "Latest"} · ${cfg.apkFileSize || "Android APK"}). You can also browse all builds on <a href="${releasesUrl}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.`;
+          releaseNote.innerHTML = `Direct release APK ready (${escapeHtml(cfg.releaseDate || "Latest")} · ${escapeHtml(cfg.apkFileSize || "Android APK")}). Browse all builds on <a href="${releasesUrl}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.`;
         }
       } else {
         primaryBtn.setAttribute("href", releasesUrl);
@@ -88,8 +105,47 @@
       .replace(/"/g, "&quot;");
   }
 
-  // ---- 2. Sticky Header & Mobile Drawer ----
+  // ---- 2. Live Accent Theme Switcher (mirrors real Android app accents) ----
+  function initAccentSwitcher() {
+    const swatches = document.querySelectorAll("[data-accent-choice]");
+    const applyAccent = (accent, announce = false) => {
+      document.documentElement.setAttribute("data-accent", accent);
+      swatches.forEach((btn) => {
+        const active = btn.dataset.accentChoice === accent;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      });
+      try { localStorage.setItem("velour-accent", accent); } catch (_) {}
+      if (announce) showToast(`Theme switched to ${accent.charAt(0).toUpperCase() + accent.slice(1)}`);
+    };
+
+    try {
+      const saved = localStorage.getItem("velour-accent");
+      if (saved && ["brass", "sage", "ice", "rose"].includes(saved)) applyAccent(saved, false);
+    } catch (_) {}
+
+    swatches.forEach((btn) => {
+      btn.addEventListener("click", () => applyAccent(btn.dataset.accentChoice, true));
+    });
+  }
+
+  // ---- 3. Copy Official Website Link ----
+  const copyWebsiteBtn = document.getElementById("copyWebsiteBtn");
+  if (copyWebsiteBtn) {
+    copyWebsiteBtn.addEventListener("click", async () => {
+      const url = cfg.websiteUrl || window.location.href;
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("Official website link copied");
+      } catch (_) {
+        showToast(url);
+      }
+    });
+  }
+
+  // ---- 4. Sticky Header, Scroll Progress Hairline & Mobile Drawer ----
   const header = document.getElementById("siteHeader");
+  const scrollBar = document.getElementById("scrollProgressBar");
   const menuToggle = document.getElementById("menuToggle");
   const mobileNav = document.getElementById("mobileNav");
 
@@ -100,15 +156,9 @@
   }
 
   if (menuToggle && mobileNav) {
-    menuToggle.addEventListener("click", () => {
-      setMenuOpen(!mobileNav.classList.contains("open"));
-    });
-    mobileNav.querySelectorAll("a").forEach((link) => {
-      link.addEventListener("click", () => setMenuOpen(false));
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    });
+    menuToggle.addEventListener("click", () => setMenuOpen(!mobileNav.classList.contains("open")));
+    mobileNav.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => setMenuOpen(false)));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenuOpen(false); });
     document.addEventListener("click", (e) => {
       if (mobileNav.classList.contains("open") && !mobileNav.contains(e.target) && !menuToggle.contains(e.target)) {
         setMenuOpen(false);
@@ -117,20 +167,20 @@
   }
 
   const navLinks = Array.from(document.querySelectorAll(".nav-links a"));
-  const sections = navLinks
-    .map((a) => document.querySelector(a.getAttribute("href")))
-    .filter(Boolean);
+  const sections = navLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
 
-  function updateHeaderAndNav() {
+  function updateScrollUI() {
     if (header) header.classList.toggle("scrolled", window.scrollY > 30);
-    const scrollPos = window.scrollY + 140;
+    if (scrollBar) {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      scrollBar.style.width = `${Math.min(100, (window.scrollY / maxScroll) * 100)}%`;
+    }
+    const scrollPos = window.scrollY + 150;
     let currentId = sections[0]?.id;
     for (const sec of sections) {
       if (sec.offsetTop <= scrollPos) currentId = sec.id;
     }
-    navLinks.forEach((a) => {
-      a.classList.toggle("active", a.getAttribute("href") === `#${currentId}`);
-    });
+    navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === `#${currentId}`));
   }
 
   let ticking = false;
@@ -138,19 +188,27 @@
     if (ticking) return;
     ticking = true;
     requestAnimationFrame(() => {
-      updateHeaderAndNav();
-      if (!reducedMotion) {
-        const parallaxEl = document.querySelector("[data-parallax]");
-        if (parallaxEl && window.scrollY < 900) {
-          const factor = parseFloat(parallaxEl.dataset.parallax || "0.05");
-          parallaxEl.style.transform = `translate3d(0, ${(window.scrollY * factor).toFixed(1)}px, 0)`;
-        }
-      }
+      updateScrollUI();
       ticking = false;
     });
   }, { passive: true });
 
-  // ---- 3. Scroll Reveal Animations ----
+  // ---- 5. Subtle 3D Tilt on Hero Phone Frame (desktop pointer only) ----
+  const heroVisual = document.getElementById("heroVisual");
+  const heroPhoneTilt = document.getElementById("heroPhoneTilt");
+  if (heroVisual && heroPhoneTilt && !reducedMotion && window.matchMedia("(pointer: fine)").matches) {
+    heroVisual.addEventListener("pointermove", (e) => {
+      const r = heroVisual.getBoundingClientRect();
+      const nx = (e.clientX - r.left) / r.width - 0.5;
+      const ny = (e.clientY - r.top) / r.height - 0.5;
+      heroPhoneTilt.style.transform = `rotateY(${(nx * 10).toFixed(2)}deg) rotateX(${(-ny * 8).toFixed(2)}deg)`;
+    });
+    heroVisual.addEventListener("pointerleave", () => {
+      heroPhoneTilt.style.transform = "rotateY(0deg) rotateX(0deg)";
+    });
+  }
+
+  // ---- 6. Scroll Reveal Animations ----
   const reveals = document.querySelectorAll(".reveal");
   if ("IntersectionObserver" in window && !reducedMotion) {
     const observer = new IntersectionObserver(
@@ -162,15 +220,15 @@
           }
         });
       },
-      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+      { threshold: 0.1, rootMargin: "0px 0px -36px 0px" }
     );
     reveals.forEach((el) => observer.observe(el));
   } else {
     reveals.forEach((el) => el.classList.add("visible"));
   }
 
-  // ---- 4. Subtle Hover Light on Feature Cards ----
-  document.querySelectorAll(".feature-card").forEach((card) => {
+  // ---- 7. Cursor Spotlight Rims on Glass Cards ----
+  document.querySelectorAll(".spotlight").forEach((card) => {
     card.addEventListener("pointermove", (e) => {
       const r = card.getBoundingClientRect();
       card.style.setProperty("--mx", `${e.clientX - r.left}px`);
@@ -178,7 +236,7 @@
     });
   });
 
-  // ---- 5. Interactive 5-Band Equalizer Studio Demo ----
+  // ---- 8. Interactive 5-Band Equalizer Studio + Live Spectrum Meters ----
   const EQ_FREQS = ["60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz"];
   const EQ_PRESETS = [
     { key: "flat", label: "Flat", vals: [0, 0, 0, 0, 0] },
@@ -200,6 +258,7 @@
   const eqLinePath = document.getElementById("eqLinePath");
   const eqFillPath = document.getElementById("eqFillPath");
   const eqPoints = document.getElementById("eqPoints");
+  const eqMeters = document.getElementById("eqMeters");
   const eqLabel = document.getElementById("eqActivePresetLabel");
 
   function formatDb(v) {
@@ -230,13 +289,30 @@
     eqPoints.innerHTML = pts
       .map(
         (p) =>
-          `<circle cx="${p.x}" cy="${p.y}" r="8" fill="rgba(228,168,91,0.28)"/><circle cx="${p.x}" cy="${p.y}" r="3.6" fill="#FAF7F1"/>`
+          `<circle cx="${p.x}" cy="${p.y}" r="8" style="fill:var(--accent);fill-opacity:0.28"/><circle cx="${p.x}" cy="${p.y}" r="3.6" fill="#FAF7F1"/>`
       )
       .join("");
+
+    if (eqMeters) {
+      const bars = eqMeters.children;
+      for (let i = 0; i < bars.length; i++) {
+        const pos = (i / (bars.length - 1)) * (eqValues.length - 1);
+        const lo = Math.floor(pos);
+        const hi = Math.min(eqValues.length - 1, lo + 1);
+        const t = pos - lo;
+        const val = eqValues[lo] * (1 - t) + eqValues[hi] * t;
+        const pct = Math.max(16, Math.min(100, ((val + 10) / 20) * 100));
+        bars[i].style.height = `${pct.toFixed(0)}%`;
+      }
+    }
   }
 
   function initEqualizerDemo() {
     if (!eqSlidersEl || !eqPresetsEl) return;
+
+    if (eqMeters) {
+      eqMeters.innerHTML = Array.from({ length: 16 }).map(() => "<span></span>").join("");
+    }
 
     eqSlidersEl.innerHTML = EQ_FREQS.map(
       (freq, i) => `
@@ -287,7 +363,7 @@
     renderEqCurve();
   }
 
-  // ---- 6. Interactive Offline Synced Lyrics Demo ----
+  // ---- 9. Interactive Offline Synced Lyrics Demo ----
   const LYRIC_LINES = [
     { t: 0, text: "Midnight settles softly on the glass" },
     { t: 4, text: "Every quiet note begins to glow" },
@@ -352,8 +428,7 @@
     ).join("");
     lyricsLinesEl.querySelectorAll(".lyric-line").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.idx);
-        lyricTime = LYRIC_LINES[idx].t;
+        lyricTime = LYRIC_LINES[Number(btn.dataset.idx)].t;
         renderLyricsState();
       });
     });
@@ -361,7 +436,7 @@
     renderLyricsState();
   }
 
-  // ---- 7. Interactive Sync Engine Preview ----
+  // ---- 10. Interactive Sync Engine Preview ----
   const syncDemoBtn = document.getElementById("syncDemoBtn");
   if (syncDemoBtn) {
     syncDemoBtn.addEventListener("click", () => {
@@ -379,11 +454,11 @@
         if (stateEl) stateEl.textContent = "Up to date · Just now";
         syncDemoBtn.textContent = "Run Sample Sync";
         syncDemoBtn.disabled = false;
-      }, 900);
+      }, 850);
     });
   }
 
-  // ---- 8. Interactive Finger-Following Glass Dock ----
+  // ---- 11. Interactive Finger-Following Glass Dock ----
   const DOCK_TABS = [
     { name: "Home", desc: "Continue listening, recently played, and curated shelves." },
     { name: "Songs", desc: "Every local track with fast sorting, multi-select, and artwork." },
@@ -425,8 +500,7 @@
       const rect = dock.getBoundingClientRect();
       const innerWidth = rect.width - 12;
       const rel = clientX - rect.left - 6;
-      const frac = rel / innerWidth;
-      return frac * DOCK_TABS.length - 0.5;
+      return (rel / innerWidth) * DOCK_TABS.length - 0.5;
     }
 
     dock.addEventListener("pointerdown", (e) => {
@@ -435,12 +509,7 @@
       dock.setPointerCapture(e.pointerId);
       updatePosition(slotFromClientX(e.clientX));
     });
-
-    dock.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      updatePosition(slotFromClientX(e.clientX));
-    });
-
+    dock.addEventListener("pointermove", (e) => { if (dragging) updatePosition(slotFromClientX(e.clientX)); });
     const endDrag = () => {
       if (!dragging) return;
       dragging = false;
@@ -449,7 +518,6 @@
     };
     dock.addEventListener("pointerup", endDrag);
     dock.addEventListener("pointercancel", endDrag);
-
     items.forEach((btn) => {
       btn.addEventListener("keydown", (e) => {
         if (e.key === "ArrowRight") updatePosition(activeIdx + 1);
@@ -460,40 +528,50 @@
     updatePosition(0);
   }
 
-  // ---- 9. Screenshot Gallery Lightbox ----
+  // ---- 12. Keyboard-Navigable Screenshot Lightbox ----
   const lightbox = document.getElementById("lightbox");
   const lightboxImg = document.getElementById("lightboxImg");
   const lightboxCaption = document.getElementById("lightboxCaption");
+  const lightboxCounter = document.getElementById("lightboxCounter");
   const lightboxClose = document.getElementById("lightboxClose");
+  const lightboxPrev = document.getElementById("lightboxPrev");
+  const lightboxNext = document.getElementById("lightboxNext");
+  const shotButtons = Array.from(document.querySelectorAll(".shot-button"));
+  let currentShot = 0;
+
+  function showShot(index) {
+    if (!shotButtons.length || !lightbox || !lightboxImg) return;
+    currentShot = (index + shotButtons.length) % shotButtons.length;
+    const btn = shotButtons[currentShot];
+    lightboxImg.src = btn.dataset.shot || "";
+    lightboxImg.alt = btn.dataset.caption || "VELOUR screenshot";
+    if (lightboxCaption) lightboxCaption.textContent = btn.dataset.caption || "";
+    if (lightboxCounter) lightboxCounter.textContent = `${currentShot + 1} / ${shotButtons.length}`;
+    lightbox.classList.add("open");
+  }
 
   function closeLightbox() {
-    if (!lightbox) return;
-    lightbox.classList.remove("open");
+    if (lightbox) lightbox.classList.remove("open");
   }
 
-  document.querySelectorAll(".shot-button").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (!lightbox || !lightboxImg) return;
-      lightboxImg.src = btn.dataset.shot || "";
-      lightboxImg.alt = btn.dataset.caption || "VELOUR screenshot";
-      if (lightboxCaption) lightboxCaption.textContent = btn.dataset.caption || "";
-      lightbox.classList.add("open");
-    });
-  });
-
+  shotButtons.forEach((btn, idx) => btn.addEventListener("click", () => showShot(idx)));
   if (lightboxClose) lightboxClose.addEventListener("click", closeLightbox);
+  if (lightboxPrev) lightboxPrev.addEventListener("click", () => showShot(currentShot - 1));
+  if (lightboxNext) lightboxNext.addEventListener("click", () => showShot(currentShot + 1));
   if (lightbox) {
-    lightbox.addEventListener("click", (e) => {
-      if (e.target === lightbox) closeLightbox();
-    });
+    lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
   }
   document.addEventListener("keydown", (e) => {
+    if (!lightbox || !lightbox.classList.contains("open")) return;
     if (e.key === "Escape") closeLightbox();
+    if (e.key === "ArrowLeft") showShot(currentShot - 1);
+    if (e.key === "ArrowRight") showShot(currentShot + 1);
   });
 
   // Boot
   applyConfig();
-  updateHeaderAndNav();
+  initAccentSwitcher();
+  updateScrollUI();
   initEqualizerDemo();
   initLyricsDemo();
   initInteractiveDock();

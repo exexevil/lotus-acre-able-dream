@@ -1,6 +1,6 @@
 {
   "name": "𝚆𝚑𝚒𝚜𝚙𝚎𝚛",
-  "description": "An offline listening room and local Android music player with automatic MediaStore library sync, hardware-integrated equalizer, synced offline .lrc lyrics, storage file browser, and finger-following navigation.",
+  "description": "An offline listening room and local Android music player with automatic MediaStore library sync, hardware-integrated equalizer, synced offline .lrc lyrics, storage file browser, and finger-following navigation. Official website: https://exexevil.github.io/lotus-acre-able-dream/",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

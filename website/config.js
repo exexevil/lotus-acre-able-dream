@@ -8,7 +8,9 @@
 window.VELOUR_CONFIG = {
   brandName: "VELOUR",
   appDisplayName: "VELOUR",
+  androidLabel: "𝚆𝚑𝚒𝚜𝚙𝚎𝚛",
   tagline: "Feel Every Frequency.",
+  websiteUrl: "https://exexevil.github.io/lotus-acre-able-dream/",
   packageId: "com.aistudio.velour.mpvqkt",
   version: "1.0.0",
   versionCode: 1,
@@ -19,7 +21,7 @@ window.VELOUR_CONFIG = {
   apkFileSize: "12 MB (Release) · 17 MB (Debug)",
   /**
    * Set to a direct verified APK URL from GitHub Releases when published, e.g.:
-   * "https://github.com/exexevil/lotus-acre-able-dream/releases/download/v1.0.0/VELOUR-v1.0.0-release.apk"
+   * "https://github.com/exexevil/lotus-acre-able-dream/releases/download/v1.0.0/Whisper-release.apk"
    */
   apkDownloadUrl: "",
   githubRepoUrl: "https://github.com/exexevil/lotus-acre-able-dream",

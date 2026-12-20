@@ -38,12 +38,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import java.io.File
 import com.example.data.FileRepository
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -87,6 +92,8 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsHomeView(vm: VelourViewModel) {
     val t = Velour.tokens
+    val context = LocalContext.current
+    val websiteUrl = stringResource(R.string.official_website_url)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -126,6 +133,44 @@ fun SettingsHomeView(vm: VelourViewModel) {
                         Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
                         tint = t.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                HorizontalDivider(color = t.line)
+            }
+        }
+        item(key = "official_website") {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("official_website_row")
+                        .clickable {
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(websiteUrl))
+                                context.startActivity(intent)
+                            }
+                        }
+                        .padding(vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.settings_official_website),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = t.accent,
+                        )
+                        Text(
+                            stringResource(R.string.settings_official_website_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = t.muted,
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = stringResource(R.string.settings_official_website),
+                        tint = t.accent,
                         modifier = Modifier.size(20.dp),
                     )
                 }

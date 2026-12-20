@@ -33,4 +33,7 @@
     <string name="notif_rationale_body">Allow notifications so Whisper can display song details and lock-screen play, pause, next, and previous controls while music plays in the background.</string>
     <string name="allow">Allow</string>
     <string name="not_now">Not now</string>
+    <string name="settings_official_website">Official website</string>
+    <string name="settings_official_website_desc">Explore VELOUR, updates, and APK releases at exexevil.github.io/lotus-acre-able-dream</string>
+    <string name="official_website_url">https://exexevil.github.io/lotus-acre-able-dream/</string>
 </resources>

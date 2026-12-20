@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-accent="brass">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>VELOUR — Feel Every Frequency</title>
   <meta name="description" content="Discover VELOUR, a premium Android music player designed around beautiful visuals, powerful audio controls, intelligent music management, and a smooth listening experience.">
-  <meta name="theme-color" content="#07080B">
+  <meta name="theme-color" content="#06070A">
   <meta name="color-scheme" content="dark">
 
   <!-- Open Graph / Social Sharing -->
@@ -20,6 +20,26 @@
   <meta name="twitter:description" content="A premium dark Android music player with Liquid Glass visuals, hardware equalizer, offline synced lyrics, and smooth finger-following navigation.">
   <meta name="twitter:image" content="./assets/og-preview.png">
 
+  <!-- Structured Data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "VELOUR",
+    "alternateName": "Whisper",
+    "operatingSystem": "Android 7.0+",
+    "applicationCategory": "MultimediaApplication",
+    "description": "Discover VELOUR, a premium Android music player designed around Liquid Glass visuals, hardware equalizer controls, offline synced lyrics, automatic MediaStore sync, and finger-following navigation.",
+    "url": "https://exexevil.github.io/lotus-acre-able-dream/",
+    "softwareVersion": "1.0.0",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+
   <!-- Icons & Manifest -->
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
@@ -33,8 +53,14 @@
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
+  <!-- Top Scroll Progress Hairline -->
+  <div class="scroll-progress" aria-hidden="true">
+    <div class="scroll-progress-bar" id="scrollProgressBar"></div>
+  </div>
+
   <!-- Ambient Atmospheric Background -->
   <div class="ambient-canvas" aria-hidden="true">
+    <div class="ambient-grid"></div>
     <span class="ambient-orb orb-one"></span>
     <span class="ambient-orb orb-two"></span>
     <span class="ambient-orb orb-three"></span>
@@ -44,7 +70,7 @@
   <header class="site-header" id="siteHeader">
     <nav class="nav-shell" aria-label="Primary navigation">
       <a href="#home" class="brand" aria-label="VELOUR Home">
-        <img src="./assets/icon-192.png" alt="" width="30" height="30" decoding="async">
+        <img src="./assets/icon-192.png" alt="" width="32" height="32" decoding="async">
         <span>VELOUR</span>
       </a>
 
@@ -85,13 +111,24 @@
     <section class="hero" id="home" aria-labelledby="heroTitle">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <div class="hero-badge">
-            <span class="pulse-dot" aria-hidden="true"></span>
-            <span id="heroBadgeText">Android Music Player · v1.0.0</span>
+          <div class="hero-top-row">
+            <div class="hero-badge">
+              <span class="mini-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <span id="heroBadgeText">Android Music Player · v1.0.0</span>
+            </div>
+
+            <!-- Live Theme Accent Switcher (mirrors real app accents) -->
+            <div class="accent-switcher" role="group" aria-label="Preview VELOUR accent theme">
+              <span class="accent-label">Theme</span>
+              <button type="button" class="swatch active" data-accent-choice="brass" style="--swatch-color:#E0A15C" aria-label="Brass theme" aria-pressed="true"></button>
+              <button type="button" class="swatch" data-accent-choice="sage" style="--swatch-color:#9CBA90" aria-label="Sage theme" aria-pressed="false"></button>
+              <button type="button" class="swatch" data-accent-choice="ice" style="--swatch-color:#97C0D4" aria-label="Ice theme" aria-pressed="false"></button>
+              <button type="button" class="swatch" data-accent-choice="rose" style="--swatch-color:#E0A09A" aria-label="Rose theme" aria-pressed="false"></button>
+            </div>
           </div>
 
           <div class="hero-brand-row">
-            <img src="./assets/icon-192.png" alt="VELOUR logo" class="hero-logo" width="52" height="52">
+            <img src="./assets/icon-192.png" alt="VELOUR logo" class="hero-logo" width="56" height="56">
             <h1 class="hero-title" id="heroTitle">VELOUR</h1>
           </div>
 
@@ -126,7 +163,7 @@
             </div>
             <div class="meta-item">
               <span class="meta-value">100% Offline</span>
-              <span class="meta-label">On-Device Library</span>
+              <span class="meta-label">Zero Tracking</span>
             </div>
             <div class="meta-item">
               <span class="meta-value" id="metaAndroid">Android 7.0+</span>
@@ -135,7 +172,7 @@
           </div>
         </div>
 
-        <div class="hero-visual" data-parallax="0.06">
+        <div class="hero-visual" id="heroVisual">
           <div class="hero-halo" aria-hidden="true"></div>
           <div class="hero-rings" aria-hidden="true"></div>
 
@@ -154,12 +191,14 @@
             </span>
           </div>
 
-          <div class="phone-frame hero-phone">
-            <div class="phone-screen">
-              <picture>
-                <source srcset="./assets/screenshots/now-playing.webp" type="image/webp">
-                <img src="./assets/screenshots/now-playing.png" alt="VELOUR Now Playing screen showing ambient dark player, album art, thick amber progress bar, and playback controls" width="720" height="1600" fetchpriority="high">
-              </picture>
+          <div class="phone-tilt-stage" id="heroPhoneTilt">
+            <div class="phone-frame hero-phone">
+              <div class="phone-screen">
+                <picture>
+                  <source srcset="./assets/screenshots/now-playing.webp" type="image/webp">
+                  <img src="./assets/screenshots/now-playing.png" alt="VELOUR Now Playing screen showing ambient dark player, album art, thick progress bar, and playback controls" width="720" height="1600" fetchpriority="high">
+                </picture>
+              </div>
             </div>
           </div>
 
@@ -180,6 +219,28 @@
       </div>
     </section>
 
+    <!-- Infinite Spec Marquee Ribbon -->
+    <div class="spec-marquee" aria-label="VELOUR key highlights">
+      <div class="marquee-track">
+        <span class="marquee-item">Liquid Glass UI</span>
+        <span class="marquee-item">Hardware AudioFX Equalizer</span>
+        <span class="marquee-item">Offline .LRC Synced Lyrics</span>
+        <span class="marquee-item">MediaStore Auto Sync</span>
+        <span class="marquee-item">Finger-Following Dock</span>
+        <span class="marquee-item">Built-in Storage Manager</span>
+        <span class="marquee-item">Zero Ads &amp; Zero Tracking</span>
+        <span class="marquee-item">Kotlin &amp; Jetpack Compose</span>
+        <span class="marquee-item" aria-hidden="true">Liquid Glass UI</span>
+        <span class="marquee-item" aria-hidden="true">Hardware AudioFX Equalizer</span>
+        <span class="marquee-item" aria-hidden="true">Offline .LRC Synced Lyrics</span>
+        <span class="marquee-item" aria-hidden="true">MediaStore Auto Sync</span>
+        <span class="marquee-item" aria-hidden="true">Finger-Following Dock</span>
+        <span class="marquee-item" aria-hidden="true">Built-in Storage Manager</span>
+        <span class="marquee-item" aria-hidden="true">Zero Ads &amp; Zero Tracking</span>
+        <span class="marquee-item" aria-hidden="true">Kotlin &amp; Jetpack Compose</span>
+      </div>
+    </div>
+
     <!-- 2. FEATURES SECTION -->
     <section class="section" id="features" aria-labelledby="featuresTitle">
       <div class="container">
@@ -192,7 +253,7 @@
         </div>
 
         <div class="features-grid">
-          <article class="feature-card glass wide reveal">
+          <article class="feature-card glass spotlight wide reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="9"></circle>
@@ -211,7 +272,7 @@
             </div>
           </article>
 
-          <article class="feature-card glass reveal">
+          <article class="feature-card glass spotlight reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
                 <line x1="5" y1="7" x2="5" y2="17"></line>
@@ -226,7 +287,7 @@
             </p>
           </article>
 
-          <article class="feature-card glass reveal">
+          <article class="feature-card glass spotlight reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 6h16"></path>
@@ -241,7 +302,7 @@
             </p>
           </article>
 
-          <article class="feature-card glass reveal">
+          <article class="feature-card glass spotlight reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
@@ -256,7 +317,7 @@
             </p>
           </article>
 
-          <article class="feature-card glass reveal">
+          <article class="feature-card glass spotlight reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
@@ -268,7 +329,7 @@
             </p>
           </article>
 
-          <article class="feature-card glass reveal">
+          <article class="feature-card glass spotlight reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="4" width="18" height="16" rx="3"></rect>
@@ -282,7 +343,7 @@
             </p>
           </article>
 
-          <article class="feature-card glass wide reveal">
+          <article class="feature-card glass spotlight wide reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="2" y="13" width="20" height="8" rx="4"></rect>
@@ -356,7 +417,7 @@
                   <div class="phone-screen">
                     <picture>
                       <source srcset="./assets/screenshots/now-playing.webp" type="image/webp">
-                      <img src="./assets/screenshots/now-playing.png" alt="VELOUR full-screen Now Playing interface with album artwork and ambient brass glow" width="720" height="1600" loading="lazy">
+                      <img src="./assets/screenshots/now-playing.png" alt="VELOUR full-screen Now Playing interface with album artwork and ambient glow" width="720" height="1600" loading="lazy">
                     </picture>
                   </div>
                 </div>
@@ -386,11 +447,11 @@
                   Integrated Bass Boost, Virtualizer, and Loudness Enhancer with safe device checks.
                 </li>
               </ul>
-              <span class="demo-badge">Interactive illustrative preview — try dragging bands or picking a preset</span>
+              <span class="demo-badge">Interactive illustrative preview — drag bands or pick a preset</span>
             </div>
 
             <div class="showcase-media">
-              <div class="interactive-panel glass" id="eqDemo">
+              <div class="interactive-panel glass spotlight" id="eqDemo">
                 <div class="panel-head">
                   <span class="panel-title">Frequency response</span>
                   <span class="panel-status" id="eqActivePresetLabel">Bass Boost</span>
@@ -399,17 +460,18 @@
                   <svg viewBox="0 0 420 112" class="eq-curve-svg" id="eqCurveSvg" aria-label="Interactive equalizer frequency response curve">
                     <defs>
                       <linearGradient id="eqFillGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#E4A85B" stop-opacity="0.34"/>
-                        <stop offset="100%" stop-color="#E4A85B" stop-opacity="0"/>
+                        <stop offset="0%" style="stop-color:var(--accent);stop-opacity:0.36"/>
+                        <stop offset="100%" style="stop-color:var(--accent);stop-opacity:0"/>
                       </linearGradient>
                     </defs>
                     <line x1="0" y1="22" x2="420" y2="22" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
                     <line x1="0" y1="56" x2="420" y2="56" stroke="rgba(255,255,255,0.16)" stroke-width="1" stroke-dasharray="3 4"/>
                     <line x1="0" y1="90" x2="420" y2="90" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
                     <path id="eqFillPath" fill="url(#eqFillGrad)" d=""/>
-                    <path id="eqLinePath" fill="none" stroke="#E4A85B" stroke-width="3" stroke-linecap="round" d=""/>
+                    <path id="eqLinePath" fill="none" style="stroke:var(--accent)" stroke-width="3" stroke-linecap="round" d=""/>
                     <g id="eqPoints"></g>
                   </svg>
+                  <div class="eq-meters" id="eqMeters" aria-hidden="true"></div>
                 </div>
 
                 <div class="eq-sliders" id="eqSliders" role="group" aria-label="Equalizer frequency band controls"></div>
@@ -444,7 +506,7 @@
             </div>
 
             <div class="showcase-media">
-              <div class="lyrics-card glass" id="lyricsDemo">
+              <div class="lyrics-card glass spotlight" id="lyricsDemo">
                 <div class="panel-head">
                   <span class="panel-title">Synced Lyrics · Preview</span>
                   <span class="panel-status">Sidecar .lrc</span>
@@ -490,7 +552,7 @@
             </div>
 
             <div class="showcase-media">
-              <div class="sync-demo glass">
+              <div class="sync-demo glass spotlight">
                 <div class="panel-head">
                   <span class="panel-title">Library Sync Engine</span>
                   <span class="panel-status" id="syncDemoState">Idle · Ready</span>
@@ -546,7 +608,7 @@
             </div>
 
             <div class="showcase-media">
-              <div class="dock-demo-wrap glass">
+              <div class="dock-demo-wrap glass spotlight">
                 <div class="dock-screen-preview">
                   <span class="kicker" id="dockPreviewKicker">Destination · 1 / 5</span>
                   <h4 id="dockPreviewTitle">Home</h4>
@@ -591,17 +653,18 @@
           <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Real Captures</span>
           <h2 class="section-title" id="screenshotsTitle">Inside <em>VELOUR</em> on Android.</h2>
           <p class="section-lead">
-            Authentic screenshots captured straight from the running Android app. Tap any screen to inspect it up close.
+            Authentic screenshots captured straight from the running Android app. Tap any screen to inspect it up close—use arrow keys to browse.
           </p>
         </div>
 
         <div class="screenshots-track">
-          <article class="shot-card glass reveal">
-            <button type="button" class="shot-button" data-shot="./assets/screenshots/now-playing.webp" data-caption="Now Playing — Ambient dark player with thick progress bar, speed, EQ, lyrics, and sleep controls">
+          <article class="shot-card glass spotlight reveal">
+            <button type="button" class="shot-button" data-shot-index="0" data-shot="./assets/screenshots/now-playing.webp" data-caption="Now Playing — Ambient dark player with thick progress bar, speed, EQ, lyrics, and sleep controls">
               <picture>
                 <source srcset="./assets/screenshots/now-playing.webp" type="image/webp">
                 <img src="./assets/screenshots/now-playing.png" alt="Real screenshot of VELOUR Now Playing screen" width="720" height="1600" loading="lazy">
               </picture>
+              <span class="shot-overlay-pill">Inspect</span>
             </button>
             <div class="shot-caption">
               <h3>Now Playing</h3>
@@ -609,12 +672,13 @@
             </div>
           </article>
 
-          <article class="shot-card glass reveal">
-            <button type="button" class="shot-button" data-shot="./assets/screenshots/equalizer.webp" data-caption="Equalizer Sound Studio — 5-band hardware EQ active with live frequency response curve and 13 presets">
+          <article class="shot-card glass spotlight reveal">
+            <button type="button" class="shot-button" data-shot-index="1" data-shot="./assets/screenshots/equalizer.webp" data-caption="Equalizer Sound Studio — 5-band hardware EQ active with live frequency response curve and 13 presets">
               <picture>
                 <source srcset="./assets/screenshots/equalizer.webp" type="image/webp">
                 <img src="./assets/screenshots/equalizer.png" alt="Real screenshot of VELOUR Equalizer screen" width="720" height="1600" loading="lazy">
               </picture>
+              <span class="shot-overlay-pill">Inspect</span>
             </button>
             <div class="shot-caption">
               <h3>Equalizer Studio</h3>
@@ -622,12 +686,13 @@
             </div>
           </article>
 
-          <article class="shot-card glass reveal">
-            <button type="button" class="shot-button" data-shot="./assets/screenshots/library.webp" data-caption="Songs Library — Fast scrolling local track list with circular artwork, mini player, and glass dock">
+          <article class="shot-card glass spotlight reveal">
+            <button type="button" class="shot-button" data-shot-index="2" data-shot="./assets/screenshots/library.webp" data-caption="Songs Library — Fast scrolling local track list with circular artwork, mini player, and glass dock">
               <picture>
                 <source srcset="./assets/screenshots/library.webp" type="image/webp">
                 <img src="./assets/screenshots/library.png" alt="Real screenshot of VELOUR Songs Library screen" width="720" height="1600" loading="lazy">
               </picture>
+              <span class="shot-overlay-pill">Inspect</span>
             </button>
             <div class="shot-caption">
               <h3>Songs Library</h3>
@@ -635,12 +700,13 @@
             </div>
           </article>
 
-          <article class="shot-card glass reveal">
-            <button type="button" class="shot-button" data-shot="./assets/screenshots/settings.webp" data-caption="Settings Hub — Appearance, Music sync, Equalizer, Lyrics, Permissions, Storage, Home, Player, and Mini player">
+          <article class="shot-card glass spotlight reveal">
+            <button type="button" class="shot-button" data-shot-index="3" data-shot="./assets/screenshots/settings.webp" data-caption="Settings Hub — Appearance, Music sync, Equalizer, Lyrics, Permissions, Storage, Home, Player, and Mini player">
               <picture>
                 <source srcset="./assets/screenshots/settings.webp" type="image/webp">
                 <img src="./assets/screenshots/settings.png" alt="Real screenshot of VELOUR Settings screen" width="720" height="1600" loading="lazy">
               </picture>
+              <span class="shot-overlay-pill">Inspect</span>
             </button>
             <div class="shot-caption">
               <h3>Settings Hub</h3>
@@ -648,12 +714,13 @@
             </div>
           </article>
 
-          <article class="shot-card glass reveal">
-            <button type="button" class="shot-button" data-shot="./assets/screenshots/storage.webp" data-caption="Storage & Files — Built-in file browser shortcut, Scan Music, thumbnails, hidden files, and cache controls">
+          <article class="shot-card glass spotlight reveal">
+            <button type="button" class="shot-button" data-shot-index="4" data-shot="./assets/screenshots/storage.webp" data-caption="Storage & Files — Built-in file browser shortcut, Scan Music, thumbnails, hidden files, and cache controls">
               <picture>
                 <source srcset="./assets/screenshots/storage.webp" type="image/webp">
                 <img src="./assets/screenshots/storage.png" alt="Real screenshot of VELOUR Storage and files settings" width="720" height="1600" loading="lazy">
               </picture>
+              <span class="shot-overlay-pill">Inspect</span>
             </button>
             <div class="shot-caption">
               <h3>Storage &amp; Files</h3>
@@ -661,12 +728,13 @@
             </div>
           </article>
 
-          <article class="shot-card glass reveal">
-            <button type="button" class="shot-button" data-shot="./assets/screenshots/navigation.webp" data-caption="Navigation Controls — Customize up to five dock destinations, ordering, labels, drag physics, and haptics">
+          <article class="shot-card glass spotlight reveal">
+            <button type="button" class="shot-button" data-shot-index="5" data-shot="./assets/screenshots/navigation.webp" data-caption="Navigation Controls — Customize up to five dock destinations, ordering, labels, drag physics, and haptics">
               <picture>
                 <source srcset="./assets/screenshots/navigation.webp" type="image/webp">
                 <img src="./assets/screenshots/navigation.png" alt="Real screenshot of VELOUR Navigation customization screen" width="720" height="1600" loading="lazy">
               </picture>
+              <span class="shot-overlay-pill">Inspect</span>
             </button>
             <div class="shot-caption">
               <h3>Navigation</h3>
@@ -692,22 +760,22 @@
         </div>
 
         <div class="about-pillars reveal">
-          <div class="pillar-card glass">
+          <div class="pillar-card glass spotlight">
             <span class="pillar-num">01</span>
             <h3>Private by Default</h3>
             <p>No accounts, no tracking, no uploads. Your music library never leaves your phone.</p>
           </div>
-          <div class="pillar-card glass">
+          <div class="pillar-card glass spotlight">
             <span class="pillar-num">02</span>
             <h3>Native Audio DSP</h3>
             <p>Real Android Equalizer, Bass Boost, Virtualizer, and Loudness attached to playback.</p>
           </div>
-          <div class="pillar-card glass">
+          <div class="pillar-card glass spotlight">
             <span class="pillar-num">03</span>
             <h3>Extreme Fluidity</h3>
             <p>Zero-allocation drag gestures, LRU caches, and optional reduced-motion controls.</p>
           </div>
-          <div class="pillar-card glass">
+          <div class="pillar-card glass spotlight">
             <span class="pillar-num">04</span>
             <h3>Deeply Yours</h3>
             <p>Tailor accents, corner radii, player layouts, dock tabs, springs, and lyrics style.</p>
@@ -719,7 +787,7 @@
     <!-- 6. DOWNLOAD SECTION -->
     <section class="section" id="download" aria-labelledby="downloadTitle">
       <div class="container">
-        <div class="download-panel glass reveal">
+        <div class="download-panel glass spotlight reveal">
           <div class="download-grid">
             <div>
               <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Get VELOUR</span>
@@ -759,9 +827,9 @@
                 <a href="https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml" target="_blank" rel="noopener noreferrer" class="btn btn-glass" id="actionsDownloadBtn">
                   GitHub Actions APKs
                 </a>
-                <a href="https://github.com/exexevil/lotus-acre-able-dream" target="_blank" rel="noopener noreferrer" class="btn btn-glass" id="repoLinkBtn">
-                  View Repository
-                </a>
+                <button type="button" class="btn btn-glass" id="copyWebsiteBtn">
+                  Copy Website Link
+                </button>
               </div>
 
               <p class="release-note" id="releaseNote">
@@ -797,10 +865,13 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <a href="#home" class="brand">
-            <img src="./assets/icon-192.png" alt="" width="30" height="30" loading="lazy">
+            <img src="./assets/icon-192.png" alt="" width="32" height="32" loading="lazy">
             <span>VELOUR</span>
           </a>
-          <p>Feel Every Frequency. A refined local music experience crafted natively for Android.</p>
+          <p>Feel Every Frequency. Official showcase for the local Android music player.</p>
+          <a href="https://exexevil.github.io/lotus-acre-able-dream/" class="btn btn-glass btn-sm" id="footerWebsiteBtn">
+            exexevil.github.io/lotus-acre-able-dream
+          </a>
         </div>
 
         <div class="footer-links">
@@ -818,6 +889,7 @@
             <ul>
               <li><a href="#about">About VELOUR</a></li>
               <li><a href="#download">Download APK</a></li>
+              <li><a href="https://github.com/exexevil/lotus-acre-able-dream" target="_blank" rel="noopener noreferrer" id="repoLinkBtn">GitHub Repository</a></li>
               <li><a href="https://github.com/exexevil/lotus-acre-able-dream/releases" target="_blank" rel="noopener noreferrer" id="footerReleasesLink">Releases</a></li>
               <li><a href="https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml" target="_blank" rel="noopener noreferrer" id="footerActionsLink">Build Workflow</a></li>
             </ul>
@@ -832,14 +904,22 @@
     </div>
   </footer>
 
-  <!-- Screenshot Lightbox Modal -->
+  <!-- Screenshot Lightbox Modal with Prev/Next Navigation -->
   <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
     <div class="lightbox-inner">
-      <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close screenshot preview">&times;</button>
-      <img src="" alt="" class="lightbox-img" id="lightboxImg">
+      <button type="button" class="lightbox-btn lightbox-close" id="lightboxClose" aria-label="Close screenshot preview">&times;</button>
+      <div class="lightbox-stage">
+        <button type="button" class="lightbox-btn lightbox-nav" id="lightboxPrev" aria-label="Previous screenshot">&#8249;</button>
+        <img src="" alt="" class="lightbox-img" id="lightboxImg">
+        <button type="button" class="lightbox-btn lightbox-nav" id="lightboxNext" aria-label="Next screenshot">&#8250;</button>
+      </div>
+      <span class="lightbox-counter" id="lightboxCounter">1 / 6</span>
       <p class="lightbox-caption" id="lightboxCaption"></p>
     </div>
   </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="./config.js"></script>
   <script src="./app.js" defer></script>
