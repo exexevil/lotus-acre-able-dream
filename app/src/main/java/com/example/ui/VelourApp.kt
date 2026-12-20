@@ -72,6 +72,7 @@ import com.example.ui.screens.SheetsAndDialogsHost
 import com.example.ui.theme.Velour
 import com.example.ui.theme.VelourTheme
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -99,6 +100,8 @@ fun VelourApp(
     val progressSec by vm.progressSec.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val tabFade = remember { Animatable(1f) }
+    val tabOffsetY = remember { Animatable(0f) }
+    val tabOffsetPx = with(density) { 5.dp.toPx() }
     val tabTransitionScope = rememberCoroutineScope()
     var tabTransitionJob by remember { mutableStateOf<Job?>(null) }
 
@@ -108,23 +111,40 @@ fun VelourApp(
             tabTransitionJob = tabTransitionScope.launch {
                 if (state.settings.reduceMotion) {
                     tabFade.snapTo(1f)
+                    tabOffsetY.snapTo(0f)
                     vm.tab(target)
                 } else {
-                    tabFade.animateTo(
-                        targetValue = 0f,
-                        animationSpec = tween(
-                            durationMillis = 115,
-                            easing = FastOutLinearInEasing,
-                        ),
-                    )
+                    // A quick exit followed by a softer entrance keeps the full
+                    // navigation transition close to Material's 300ms guidance.
+                    coroutineScope {
+                        launch {
+                            tabFade.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(120, easing = FastOutLinearInEasing),
+                            )
+                        }
+                        launch {
+                            tabOffsetY.animateTo(
+                                targetValue = tabOffsetPx,
+                                animationSpec = tween(120, easing = FastOutLinearInEasing),
+                            )
+                        }
+                    }
                     vm.tab(target)
-                    tabFade.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(
-                            durationMillis = 210,
-                            easing = LinearOutSlowInEasing,
-                        ),
-                    )
+                    coroutineScope {
+                        launch {
+                            tabFade.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(200, easing = LinearOutSlowInEasing),
+                            )
+                        }
+                        launch {
+                            tabOffsetY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(200, easing = LinearOutSlowInEasing),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -220,6 +240,8 @@ fun VelourApp(
                                     progressSec = progressSec,
                                     vm = vm,
                                     contentAlpha = tabFade.value,
+                                contentOffsetY = tabOffsetY.value,
+                                    contentOffsetY = tabOffsetY.value,
                                     onPickFiles = onPickFiles,
                                     onPickFolder = onPickFolder,
                                     onImportLyrics = onImportLyrics,
@@ -402,6 +424,7 @@ private fun MainBody(
     progressSec: Double,
     vm: VelourViewModel,
     contentAlpha: Float,
+    contentOffsetY: Float,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
     onImportLyrics: () -> Unit,
@@ -415,7 +438,10 @@ private fun MainBody(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = contentAlpha },
+            .graphicsLayer {
+                alpha = contentAlpha
+                translationY = contentOffsetY
+            },
     ) {
     if (!state.ready) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
