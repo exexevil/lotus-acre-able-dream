@@ -1,11 +1,13 @@
 /* ==========================================================================
    VELOUR — Modern Interactive Website Scripts
-   Zero dependencies · Reduced-motion aware · Fast initial load
+   Zero dependencies · Direct GitHub Release download sync · Reduced-motion aware
    ========================================================================== */
 (function () {
   "use strict";
 
-  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotion =
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const cfg = window.VELOUR_CONFIG || {};
 
   // ---- Toast helper ----
@@ -19,8 +21,104 @@
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
   }
 
-  // ---- 1. Apply Configurable Release & Website Metadata ----
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function safeUrl(url, fallback) {
+    try {
+      const parsed = new URL(String(url || ""), window.location.href);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return parsed.href;
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
+  function formatVersion(v) {
+    const clean = String(v || "").trim();
+    if (!clean) return "Latest";
+    return clean.startsWith("v") ? clean : `v${clean}`;
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return "";
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  // ---- 1. Apply Configurable Release & Direct APK Links ----
+  function syncDirectDownloadButtons(apkUrl, versionLabel, sizeLabel, dateLabel, isDebug) {
+    const repoUrl = safeUrl(
+      cfg.githubRepoUrl,
+      "https://github.com/exexevil/lotus-acre-able-dream"
+    );
+    const releasesUrl = safeUrl(cfg.githubReleasesUrl, `${repoUrl}/releases`);
+    const resolvedApkUrl = safeUrl(apkUrl, releasesUrl);
+    const verText = formatVersion(versionLabel);
+
+    document.querySelectorAll(".direct-apk-link").forEach((anchor) => {
+      anchor.setAttribute("href", resolvedApkUrl);
+      if (resolvedApkUrl !== releasesUrl) {
+        anchor.setAttribute("download", "");
+      } else {
+        anchor.removeAttribute("download");
+      }
+    });
+
+    const heroLabel = document.getElementById("heroDownloadLabel");
+    if (heroLabel) heroLabel.textContent = `Download APK · ${verText}`;
+
+    const primaryLabel = document.getElementById("primaryDownloadLabel");
+    if (primaryLabel) {
+      primaryLabel.textContent =
+        resolvedApkUrl !== releasesUrl
+          ? `Download APK (${verText})`
+          : "Open GitHub Releases";
+    }
+
+    const setText = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && val) el.textContent = val;
+    };
+
+    setText("heroBadgeText", `Android Music Player · ${verText}`);
+    setText("metaVersion", verText);
+    setText("dlVersion", verText);
+    if (sizeLabel) {
+      setText("metaSize", sizeLabel);
+      setText("dlSize", sizeLabel);
+    }
+    if (dateLabel) setText("dlDate", dateLabel);
+
+    const releaseNote = document.getElementById("releaseNote");
+    if (releaseNote) {
+      const channelText = isDebug
+        ? "Debug build for testing"
+        : "Published release APK";
+      const metaBits = [dateLabel, sizeLabel].filter(Boolean).join(" · ");
+      releaseNote.innerHTML =
+        `Direct GitHub Release APK · ${escapeHtml(channelText)}` +
+        (metaBits ? ` (${escapeHtml(metaBits)})` : "") +
+        `. Browse all builds on <a href="${escapeHtml(releasesUrl)}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.`;
+    }
+  }
+
   function applyConfig() {
+    const repoUrl = safeUrl(
+      cfg.githubRepoUrl,
+      "https://github.com/exexevil/lotus-acre-able-dream"
+    );
+    const releasesUrl = safeUrl(cfg.githubReleasesUrl, `${repoUrl}/releases`);
+    const actionsUrl = safeUrl(
+      cfg.githubActionsUrl,
+      `${repoUrl}/actions/workflows/android-apk.yml`
+    );
+    const siteUrl = safeUrl(cfg.websiteUrl, window.location.href);
+
     const setText = (id, value) => {
       const el = document.getElementById(id);
       if (el && value) el.textContent = value;
@@ -30,65 +128,53 @@
       if (el && value) el.setAttribute("href", value);
     };
 
-    if (cfg.version) {
-      const ver = cfg.version.startsWith("v") ? cfg.version : `v${cfg.version}`;
-      setText("heroBadgeText", `Android Music Player · ${ver}`);
-      setText("metaVersion", ver);
-      setText("dlVersion", ver);
-    }
-    if (cfg.apkFileSize) setText("dlSize", cfg.apkFileSize);
-    if (cfg.minAndroid) {
-      setText("metaAndroid", cfg.minAndroid.replace(/\s*\(.*\)/, ""));
-      setText("dlCompat", cfg.minAndroid);
-    }
-    if (cfg.packageId) setText("dlPackage", cfg.packageId);
-
-    const repoUrl = cfg.githubRepoUrl || "https://github.com/exexevil/lotus-acre-able-dream";
-    const releasesUrl = cfg.githubReleasesUrl || repoUrl;
-    const actionsUrl = cfg.githubActionsUrl || repoUrl;
-    const siteUrl = cfg.websiteUrl || window.location.href;
     setHref("repoLinkBtn", repoUrl);
+    setHref("releasesPageBtn", releasesUrl);
     setHref("actionsDownloadBtn", actionsUrl);
     setHref("footerReleasesLink", releasesUrl);
     setHref("footerActionsLink", actionsUrl);
     setHref("footerWebsiteBtn", siteUrl);
+
     try {
       const u = new URL(siteUrl);
       setText("footerWebsiteBtn", (u.host + u.pathname).replace(/\/$/, ""));
     } catch (_) {}
 
-    const primaryBtn = document.getElementById("primaryDownloadBtn");
-    const primaryLabel = document.getElementById("primaryDownloadLabel");
-    const releaseNote = document.getElementById("releaseNote");
-    if (primaryBtn && primaryLabel) {
-      const directUrl = (cfg.apkDownloadUrl || "").trim();
-      if (directUrl) {
-        primaryBtn.setAttribute("href", directUrl);
-        primaryBtn.setAttribute("download", "");
-        primaryLabel.textContent = `Download APK (${cfg.version ? "v" + cfg.version.replace(/^v/, "") : "Latest"})`;
-        if (releaseNote) {
-          releaseNote.innerHTML = `Direct release APK ready (${escapeHtml(cfg.releaseDate || "Latest")} · ${escapeHtml(cfg.apkFileSize || "Android APK")}). Browse all builds on <a href="${releasesUrl}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.`;
-        }
-      } else {
-        primaryBtn.setAttribute("href", releasesUrl);
-        primaryLabel.textContent = "Open GitHub Releases";
-      }
+    if (cfg.projectVersion) {
+      const code = cfg.versionCode ? ` (code ${cfg.versionCode})` : "";
+      setText("dlProjectVersion", `v${String(cfg.projectVersion).replace(/^v/, "")}${code}`);
     }
+    if (cfg.buildChannel) setText("dlChannel", cfg.buildChannel);
+    if (cfg.packageId) setText("dlPackage", cfg.packageId);
+    if (cfg.minAndroid) {
+      setText("metaAndroid", cfg.minAndroid.replace(/\s*\(.*\)/, ""));
+      setText("dlCompat", cfg.minAndroid);
+    }
+
+    syncDirectDownloadButtons(
+      cfg.apkDownloadUrl,
+      cfg.version,
+      cfg.apkFileSize,
+      cfg.releaseDate,
+      String(cfg.apkDownloadUrl || "").includes("debug")
+    );
 
     const changelogEl = document.getElementById("changelogList");
     if (changelogEl && Array.isArray(cfg.changelog)) {
       changelogEl.innerHTML = cfg.changelog
         .map((entry) => {
-          const items = (entry.highlights || []).map((h) => `<li>${escapeHtml(h)}</li>`).join("");
+          const items = (entry.highlights || [])
+            .map((h) => `<li>${escapeHtml(h)}</li>`)
+            .join("");
           return `
-            <div class="changelog-item">
+            <article class="changelog-item">
               <div class="changelog-head">
                 <span class="changelog-ver">${escapeHtml(entry.version)}</span>
                 ${entry.badge ? `<span class="changelog-badge">${escapeHtml(entry.badge)}</span>` : ""}
                 <span class="changelog-date">${escapeHtml(entry.date || "")}</span>
               </div>
               <ul class="changelog-list">${items}</ul>
-            </div>
+            </article>
           `;
         })
         .join("");
@@ -97,35 +183,91 @@
     setText("currentYear", String(new Date().getFullYear()));
   }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+  // Optional live upgrade: if a newer GitHub Release with an APK asset is published,
+  // automatically point the direct download buttons to it while keeping the verified fallback.
+  async function checkLatestRelease() {
+    const apiUrl = cfg.githubLatestReleaseApi;
+    if (!apiUrl || typeof fetch !== "function") return;
+    try {
+      const res = await fetch(apiUrl, {
+        headers: { Accept: "application/vnd.github+json" },
+      });
+      if (!res.ok) return;
+      const rel = await res.json();
+      if (!rel || !Array.isArray(rel.assets)) return;
+      const apkAsset =
+        rel.assets.find(
+          (a) =>
+            typeof a.name === "string" &&
+            a.name.endsWith(".apk") &&
+            a.name.includes("release")
+        ) ||
+        rel.assets.find(
+          (a) => typeof a.name === "string" && a.name.endsWith(".apk")
+        );
+      if (!apkAsset || !apkAsset.browser_download_url) return;
+
+      const parsedUrl = new URL(apkAsset.browser_download_url);
+      if (
+        parsedUrl.protocol !== "https:" ||
+        parsedUrl.hostname !== "github.com" ||
+        !parsedUrl.pathname.startsWith("/exexevil/lotus-acre-able-dream/releases/")
+      ) {
+        return;
+      }
+
+      const published = rel.published_at
+        ? new Date(rel.published_at).toLocaleDateString("en-US", {
+            month: "long",
+            day: "numeric",
+            year: "numeric",
+          })
+        : cfg.releaseDate;
+
+      const isDebug = apkAsset.name.toLowerCase().includes("debug");
+      syncDirectDownloadButtons(
+        parsedUrl.href,
+        rel.tag_name || cfg.version,
+        formatBytes(apkAsset.size) || cfg.apkFileSize,
+        published,
+        isDebug
+      );
+    } catch (_) {
+      // Silently preserve verified config.js release link
+    }
   }
 
-  // ---- 2. Live Accent Theme Switcher (mirrors real Android app accents) ----
+  // ---- 2. Live Accent Theme Switcher ----
   function initAccentSwitcher() {
     const swatches = document.querySelectorAll("[data-accent-choice]");
-    const applyAccent = (accent, announce = false) => {
+    const applyAccent = (accent, announce) => {
       document.documentElement.setAttribute("data-accent", accent);
       swatches.forEach((btn) => {
         const active = btn.dataset.accentChoice === accent;
         btn.classList.toggle("active", active);
         btn.setAttribute("aria-pressed", String(active));
       });
-      try { localStorage.setItem("velour-accent", accent); } catch (_) {}
-      if (announce) showToast(`Theme switched to ${accent.charAt(0).toUpperCase() + accent.slice(1)}`);
+      try {
+        localStorage.setItem("velour-accent", accent);
+      } catch (_) {}
+      if (announce) {
+        showToast(
+          `Accent switched to ${accent.charAt(0).toUpperCase() + accent.slice(1)}`
+        );
+      }
     };
 
     try {
       const saved = localStorage.getItem("velour-accent");
-      if (saved && ["brass", "sage", "ice", "rose"].includes(saved)) applyAccent(saved, false);
+      if (saved && ["brass", "sage", "ice", "rose"].includes(saved)) {
+        applyAccent(saved, false);
+      }
     } catch (_) {}
 
     swatches.forEach((btn) => {
-      btn.addEventListener("click", () => applyAccent(btn.dataset.accentChoice, true));
+      btn.addEventListener("click", () =>
+        applyAccent(btn.dataset.accentChoice, true)
+      );
     });
   }
 
@@ -136,14 +278,14 @@
       const url = cfg.websiteUrl || window.location.href;
       try {
         await navigator.clipboard.writeText(url);
-        showToast("Official website link copied");
+        showToast("Website link copied");
       } catch (_) {
         showToast(url);
       }
     });
   }
 
-  // ---- 4. Sticky Header, Scroll Progress Hairline & Mobile Drawer ----
+  // ---- 4. Floating Header Scroll State, Progress Hairline & Mobile Drawer ----
   const header = document.getElementById("siteHeader");
   const scrollBar = document.getElementById("scrollProgressBar");
   const menuToggle = document.getElementById("menuToggle");
@@ -156,47 +298,73 @@
   }
 
   if (menuToggle && mobileNav) {
-    menuToggle.addEventListener("click", () => setMenuOpen(!mobileNav.classList.contains("open")));
-    mobileNav.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => setMenuOpen(false)));
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenuOpen(false); });
+    menuToggle.addEventListener("click", () =>
+      setMenuOpen(!mobileNav.classList.contains("open"))
+    );
+    mobileNav
+      .querySelectorAll("a")
+      .forEach((link) => link.addEventListener("click", () => setMenuOpen(false)));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    });
     document.addEventListener("click", (e) => {
-      if (mobileNav.classList.contains("open") && !mobileNav.contains(e.target) && !menuToggle.contains(e.target)) {
+      if (
+        mobileNav.classList.contains("open") &&
+        !mobileNav.contains(e.target) &&
+        !menuToggle.contains(e.target)
+      ) {
         setMenuOpen(false);
       }
     });
   }
 
   const navLinks = Array.from(document.querySelectorAll(".nav-links a"));
-  const sections = navLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+  const sections = navLinks
+    .map((a) => document.querySelector(a.getAttribute("href")))
+    .filter(Boolean);
 
   function updateScrollUI() {
-    if (header) header.classList.toggle("scrolled", window.scrollY > 30);
+    if (header) header.classList.toggle("scrolled", window.scrollY > 28);
     if (scrollBar) {
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
       scrollBar.style.width = `${Math.min(100, (window.scrollY / maxScroll) * 100)}%`;
     }
-    const scrollPos = window.scrollY + 150;
+    const scrollPos = window.scrollY + 180;
     let currentId = sections[0]?.id;
     for (const sec of sections) {
       if (sec.offsetTop <= scrollPos) currentId = sec.id;
     }
-    navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === `#${currentId}`));
+    navLinks.forEach((a) =>
+      a.classList.toggle("active", a.getAttribute("href") === `#${currentId}`)
+    );
   }
 
   let ticking = false;
-  window.addEventListener("scroll", () => {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      updateScrollUI();
-      ticking = false;
-    });
-  }, { passive: true });
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        updateScrollUI();
+        ticking = false;
+      });
+    },
+    { passive: true }
+  );
 
-  // ---- 5. Subtle 3D Tilt on Hero Phone Frame (desktop pointer only) ----
+  // ---- 5. Subtle 3D Tilt on Hero Phone Frame ----
   const heroVisual = document.getElementById("heroVisual");
   const heroPhoneTilt = document.getElementById("heroPhoneTilt");
-  if (heroVisual && heroPhoneTilt && !reducedMotion && window.matchMedia("(pointer: fine)").matches) {
+  if (
+    heroVisual &&
+    heroPhoneTilt &&
+    !reducedMotion &&
+    window.matchMedia("(pointer: fine)").matches
+  ) {
     heroVisual.addEventListener("pointermove", (e) => {
       const r = heroVisual.getBoundingClientRect();
       const nx = (e.clientX - r.left) / r.width - 0.5;
@@ -208,7 +376,7 @@
     });
   }
 
-  // ---- 6. Scroll Reveal Animations ----
+  // ---- 6. Scroll Reveal ----
   const reveals = document.querySelectorAll(".reveal");
   if ("IntersectionObserver" in window && !reducedMotion) {
     const observer = new IntersectionObserver(
@@ -220,7 +388,7 @@
           }
         });
       },
-      { threshold: 0.1, rootMargin: "0px 0px -36px 0px" }
+      { threshold: 0.08, rootMargin: "0px 0px -30px 0px" }
     );
     reveals.forEach((el) => observer.observe(el));
   } else {
@@ -236,7 +404,7 @@
     });
   });
 
-  // ---- 8. Interactive 5-Band Equalizer Studio + Live Spectrum Meters ----
+  // ---- 8. Interactive 5-Band Equalizer Studio ----
   const EQ_FREQS = ["60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz"];
   const EQ_PRESETS = [
     { key: "flat", label: "Flat", vals: [0, 0, 0, 0, 0] },
@@ -248,7 +416,7 @@
     { key: "classical", label: "Classical", vals: [3.5, 2, 0, 2.5, 4] },
     { key: "jazz", label: "Jazz", vals: [3, 1.5, 1, 2.5, 3.5] },
     { key: "vocal", label: "Vocal", vals: [-2, -0.5, 4.5, 3.5, 1] },
-    { key: "treble", label: "Treble Boost", vals: [0, 0, 1, 4.5, 7] }
+    { key: "treble", label: "Treble", vals: [0, 0, 1, 4.5, 7] }
   ];
   let eqValues = [6.5, 4, 0.5, 0, 0.5];
   let activeEqPreset = "bass";
@@ -285,7 +453,10 @@
       d += ` C ${cx} ${pts[i].y}, ${cx} ${pts[i + 1].y}, ${pts[i + 1].x} ${pts[i + 1].y}`;
     }
     eqLinePath.setAttribute("d", d);
-    eqFillPath.setAttribute("d", `${d} L ${pts[pts.length - 1].x} ${h} L ${pts[0].x} ${h} Z`);
+    eqFillPath.setAttribute(
+      "d",
+      `${d} L ${pts[pts.length - 1].x} ${h} L ${pts[0].x} ${h} Z`
+    );
     eqPoints.innerHTML = pts
       .map(
         (p) =>
@@ -311,7 +482,9 @@
     if (!eqSlidersEl || !eqPresetsEl) return;
 
     if (eqMeters) {
-      eqMeters.innerHTML = Array.from({ length: 16 }).map(() => "<span></span>").join("");
+      eqMeters.innerHTML = Array.from({ length: 18 })
+        .map(() => "<span></span>")
+        .join("");
     }
 
     eqSlidersEl.innerHTML = EQ_FREQS.map(
@@ -338,7 +511,9 @@
         const dbEl = document.getElementById(`eqDb${idx}`);
         if (dbEl) dbEl.textContent = formatDb(eqValues[idx]);
         if (eqLabel) eqLabel.textContent = "Custom";
-        eqPresetsEl.querySelectorAll(".preset-pill").forEach((b) => b.classList.remove("active"));
+        eqPresetsEl
+          .querySelectorAll(".preset-pill")
+          .forEach((b) => b.classList.remove("active"));
         renderEqCurve();
       });
     });
@@ -350,7 +525,9 @@
         activeEqPreset = preset.key;
         eqValues = [...preset.vals];
         if (eqLabel) eqLabel.textContent = preset.label;
-        eqPresetsEl.querySelectorAll(".preset-pill").forEach((b) => b.classList.toggle("active", b === btn));
+        eqPresetsEl
+          .querySelectorAll(".preset-pill")
+          .forEach((b) => b.classList.toggle("active", b === btn));
         eqSlidersEl.querySelectorAll(".eq-range").forEach((input, i) => {
           input.value = eqValues[i];
           const dbEl = document.getElementById(`eqDb${i}`);
@@ -363,7 +540,7 @@
     renderEqCurve();
   }
 
-  // ---- 9. Interactive Offline Synced Lyrics Demo ----
+  // ---- 9. Interactive Synced Lyrics Demo ----
   const LYRIC_LINES = [
     { t: 0, text: "Midnight settles softly on the glass" },
     { t: 4, text: "Every quiet note begins to glow" },
@@ -397,7 +574,9 @@
     lyricsLinesEl.querySelectorAll(".lyric-line").forEach((btn, idx) => {
       btn.classList.toggle("active", idx === activeIdx);
     });
-    if (lyricsProgressBar) lyricsProgressBar.style.width = `${(lyricTime / LYRICS_DURATION) * 100}%`;
+    if (lyricsProgressBar) {
+      lyricsProgressBar.style.width = `${(lyricTime / LYRICS_DURATION) * 100}%`;
+    }
     if (lyricsClock) lyricsClock.textContent = fmtSec(lyricTime);
   }
 
@@ -405,9 +584,12 @@
     lyricPlaying = !lyricPlaying;
     if (lyricsPlayText) lyricsPlayText.textContent = lyricPlaying ? "Pause" : "Play";
     if (lyricsPlayIcon) {
-      lyricsPlayIcon.innerHTML = lyricPlaying
-        ? `<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>`
-        : `<polygon points="6 4 20 12 6 20 6 4"/>`;
+      lyricsPlayIcon.setAttribute(
+        "d",
+        lyricPlaying
+          ? "M7 5h3.5v14H7ZM13.5 5H17v14h-3.5Z"
+          : "M7 5 19 12 7 19Z"
+      );
     }
     if (lyricPlaying) {
       lyricTimer = window.setInterval(() => {
@@ -436,7 +618,7 @@
     renderLyricsState();
   }
 
-  // ---- 10. Interactive Sync Engine Preview ----
+  // ---- 10. Interactive Sync Console Preview ----
   const syncDemoBtn = document.getElementById("syncDemoBtn");
   if (syncDemoBtn) {
     syncDemoBtn.addEventListener("click", () => {
@@ -452,9 +634,9 @@
         if (addedEl) addedEl.textContent = "+3";
         if (updatedEl) updatedEl.textContent = "1";
         if (stateEl) stateEl.textContent = "Up to date · Just now";
-        syncDemoBtn.textContent = "Run Sample Sync";
+        syncDemoBtn.textContent = "Run sample sync ↻";
         syncDemoBtn.disabled = false;
-      }, 850);
+      }, 780);
     });
   }
 
@@ -498,8 +680,8 @@
 
     function slotFromClientX(clientX) {
       const rect = dock.getBoundingClientRect();
-      const innerWidth = rect.width - 12;
-      const rel = clientX - rect.left - 6;
+      const innerWidth = Math.max(1, rect.width - 14);
+      const rel = clientX - rect.left - 7;
       return (rel / innerWidth) * DOCK_TABS.length - 0.5;
     }
 
@@ -509,7 +691,9 @@
       dock.setPointerCapture(e.pointerId);
       updatePosition(slotFromClientX(e.clientX));
     });
-    dock.addEventListener("pointermove", (e) => { if (dragging) updatePosition(slotFromClientX(e.clientX)); });
+    dock.addEventListener("pointermove", (e) => {
+      if (dragging) updatePosition(slotFromClientX(e.clientX));
+    });
     const endDrag = () => {
       if (!dragging) return;
       dragging = false;
@@ -518,7 +702,8 @@
     };
     dock.addEventListener("pointerup", endDrag);
     dock.addEventListener("pointercancel", endDrag);
-    items.forEach((btn) => {
+    items.forEach((btn, idx) => {
+      btn.addEventListener("click", () => updatePosition(idx));
       btn.addEventListener("keydown", (e) => {
         if (e.key === "ArrowRight") updatePosition(activeIdx + 1);
         if (e.key === "ArrowLeft") updatePosition(activeIdx - 1);
@@ -536,7 +721,7 @@
   const lightboxClose = document.getElementById("lightboxClose");
   const lightboxPrev = document.getElementById("lightboxPrev");
   const lightboxNext = document.getElementById("lightboxNext");
-  const shotButtons = Array.from(document.querySelectorAll(".shot-button"));
+  const shotButtons = Array.from(document.querySelectorAll(".shot-card"));
   let currentShot = 0;
 
   function showShot(index) {
@@ -546,7 +731,9 @@
     lightboxImg.src = btn.dataset.shot || "";
     lightboxImg.alt = btn.dataset.caption || "VELOUR screenshot";
     if (lightboxCaption) lightboxCaption.textContent = btn.dataset.caption || "";
-    if (lightboxCounter) lightboxCounter.textContent = `${currentShot + 1} / ${shotButtons.length}`;
+    if (lightboxCounter) {
+      lightboxCounter.textContent = `${currentShot + 1} / ${shotButtons.length}`;
+    }
     lightbox.classList.add("open");
   }
 
@@ -559,7 +746,9 @@
   if (lightboxPrev) lightboxPrev.addEventListener("click", () => showShot(currentShot - 1));
   if (lightboxNext) lightboxNext.addEventListener("click", () => showShot(currentShot + 1));
   if (lightbox) {
-    lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
+    lightbox.addEventListener("click", (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
   }
   document.addEventListener("keydown", (e) => {
     if (!lightbox || !lightbox.classList.contains("open")) return;
@@ -575,28 +764,5 @@
   initEqualizerDemo();
   initLyricsDemo();
   initInteractiveDock();
-
-  // ---- Section tab transition: soft fade between in-page destinations ----
-  // Only animates the destination section after an internal navigation link is used.
-  // Existing navigation, scrolling, layout and interactive components remain unchanged.
-  if (!reducedMotion) {
-    let sectionFadeTimer = 0;
-    document.addEventListener("click", (event) => {
-      const link = event.target.closest('a[href^="#"]');
-      if (!link) return;
-      const id = decodeURIComponent(link.getAttribute("href").slice(1));
-      if (!id) return;
-      const destination = document.getElementById(id);
-      if (!destination || !destination.matches("section")) return;
-
-      destination.classList.remove("section-tab-fade");
-      void destination.offsetWidth;
-      destination.classList.add("section-tab-fade");
-      window.clearTimeout(sectionFadeTimer);
-      sectionFadeTimer = window.setTimeout(() => {
-        destination.classList.remove("section-tab-fade");
-      }, 760);
-    });
-  }
-
+  checkLatestRelease();
 })();
