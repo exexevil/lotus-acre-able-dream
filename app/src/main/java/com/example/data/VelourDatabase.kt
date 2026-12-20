@@ -8,12 +8,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-class VelourDatabase(private val context: Context) :
-    SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+class VelourDatabase(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
 
-    val audioDir: File = File(context.filesDir, "audio").apply { mkdirs() }
-    val artDir: File = File(context.filesDir, "art").apply { mkdirs() }
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    val audioDir: File = File(appContext.filesDir, "audio").apply { mkdirs() }
+    val artDir: File = File(appContext.filesDir, "art").apply { mkdirs() }
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -59,6 +60,64 @@ class VelourDatabase(private val context: Context) :
     fun artFileFor(id: String): File {
         val safe = id.replace(Regex("[^A-Za-z0-9._-]"), "_")
         return File(artDir, "$safe.jpg")
+    }
+
+    /**
+     * Removes any previously generated built-in demo sketches and their private files
+     * without touching any user-imported songs or device files.
+     */
+    fun purgeDemoSketches(): Set<String> {
+        val removedIds = mutableSetOf<String>()
+        val db = writableDatabase
+        db.rawQuery(
+            "SELECT id, art_path FROM tracks WHERE origin = ? OR id IN (?, ?, ?, ?)",
+            arrayOf("sketch", "sketch-brass", "sketch-night", "sketch-tide", "sketch-lantern"),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                val artPath = if (c.isNull(1)) null else c.getString(1)
+                removedIds.add(id)
+                audioFileFor(id).delete()
+                artFileFor(id).delete()
+                if (!artPath.isNullOrBlank()) {
+                    val f = File(artPath)
+                    if (f.absolutePath.startsWith(appContext.filesDir.absolutePath)) {
+                        f.delete()
+                    }
+                }
+            }
+        }
+        // Clean orphan sketch files even if DB rows were already removed
+        LEGACY_SKETCH_IDS.forEach { legacyId ->
+            audioFileFor(legacyId).takeIf { it.exists() }?.delete()
+            artFileFor(legacyId).takeIf { it.exists() }?.delete()
+            removedIds.add(legacyId)
+        }
+        db.delete(
+            "tracks",
+            "origin = ? OR id IN (?, ?, ?, ?)",
+            arrayOf("sketch", "sketch-brass", "sketch-night", "sketch-tide", "sketch-lantern"),
+        )
+        // Strip removed sketch IDs from existing playlists
+        val playlists = allPlaylists()
+        playlists.forEach { p ->
+            val filtered = p.trackIds.filterNot { it in removedIds }
+            if (filtered.size != p.trackIds.size) {
+                putPlaylist(p.copy(trackIds = filtered))
+            }
+        }
+        // Strip removed sketch IDs from saved playback session
+        loadSession()?.let { sess ->
+            val filtered = sess.queueIds.filterNot { it in removedIds }
+            if (filtered.size != sess.queueIds.size) {
+                if (filtered.isEmpty()) {
+                    clearSession()
+                } else {
+                    saveSession(sess.copy(queueIds = filtered, index = sess.index.coerceIn(0, filtered.lastIndex)))
+                }
+            }
+        }
+        return removedIds
     }
 
     fun allTracks(): List<Track> {
@@ -198,6 +257,9 @@ class VelourDatabase(private val context: Context) :
             val hiddenList = if (hiddenArr != null) {
                 (0 until hiddenArr.length()).mapNotNull { hiddenArr.optString(it).takeIf { s -> s.isNotEmpty() } }
             } else d.hiddenFolders
+            val autoScan = if (j.has("autoScanFolder") && !j.isNull("autoScanFolder")) {
+                j.optString("autoScanFolder").takeIf { it.isNotBlank() }
+            } else null
 
             Settings(
                 panel = j.optDouble("panel", d.panel.toDouble()).toFloat().coerceIn(0.45f, 0.95f),
@@ -232,6 +294,9 @@ class VelourDatabase(private val context: Context) :
                 navLabels = j.optBoolean("navLabels", d.navLabels),
                 navStyle = NavStyle.fromKey(j.optString("navStyle", d.navStyle.key)),
                 navIndicator = NavIndicator.fromKey(j.optString("navIndicator", d.navIndicator.key)),
+                navDragEnabled = j.optBoolean("navDragEnabled", d.navDragEnabled),
+                navAnimations = j.optBoolean("navAnimations", d.navAnimations),
+                navHaptics = j.optBoolean("navHaptics", d.navHaptics),
                 shuffleDefault = j.optBoolean("shuffleDefault", d.shuffleDefault),
                 repeatDefault = RepeatMode.fromKey(j.optString("repeatDefault", d.repeatDefault.key)),
                 resumeOnLaunch = j.optBoolean("resumeOnLaunch", d.resumeOnLaunch),
@@ -240,6 +305,10 @@ class VelourDatabase(private val context: Context) :
                 reduceMotion = j.optBoolean("reduceMotion", d.reduceMotion),
                 disableEffects = j.optBoolean("disableEffects", d.disableEffects),
                 lightweightArt = j.optBoolean("lightweightArt", d.lightweightArt),
+                showFileThumbnails = j.optBoolean("showFileThumbnails", d.showFileThumbnails),
+                showHiddenFiles = j.optBoolean("showHiddenFiles", d.showHiddenFiles),
+                autoScanFolder = autoScan,
+                notifPermissionAsked = j.optBoolean("notifPermissionAsked", d.notifPermissionAsked),
                 minDuration = j.optInt("minDuration", d.minDuration),
                 hiddenFolders = hiddenList,
                 sort = SortKey.fromKey(j.optString("sort", d.sort.key)),
@@ -284,6 +353,9 @@ class VelourDatabase(private val context: Context) :
             put("navLabels", s.navLabels)
             put("navStyle", s.navStyle.key)
             put("navIndicator", s.navIndicator.key)
+            put("navDragEnabled", s.navDragEnabled)
+            put("navAnimations", s.navAnimations)
+            put("navHaptics", s.navHaptics)
             put("shuffleDefault", s.shuffleDefault)
             put("repeatDefault", s.repeatDefault.key)
             put("resumeOnLaunch", s.resumeOnLaunch)
@@ -292,6 +364,10 @@ class VelourDatabase(private val context: Context) :
             put("reduceMotion", s.reduceMotion)
             put("disableEffects", s.disableEffects)
             put("lightweightArt", s.lightweightArt)
+            put("showFileThumbnails", s.showFileThumbnails)
+            put("showHiddenFiles", s.showHiddenFiles)
+            if (s.autoScanFolder != null) put("autoScanFolder", s.autoScanFolder) else put("autoScanFolder", JSONObject.NULL)
+            put("notifPermissionAsked", s.notifPermissionAsked)
             put("minDuration", s.minDuration)
             put("hiddenFolders", JSONArray(s.hiddenFolders))
             put("sort", s.sort.key)
@@ -334,6 +410,10 @@ class VelourDatabase(private val context: Context) :
         prefs.edit().putString(KEY_SESSION, j.toString()).apply()
     }
 
+    fun clearSession() {
+        prefs.edit().remove(KEY_SESSION).apply()
+    }
+
     fun loadSearchHistory(): List<String> {
         val raw = prefs.getString(KEY_SEARCH, null) ?: return emptyList()
         return try {
@@ -355,5 +435,11 @@ class VelourDatabase(private val context: Context) :
         private const val KEY_SETTINGS = "velour_settings"
         private const val KEY_SESSION = "velour_session"
         private const val KEY_SEARCH = "velour_search"
+        private val LEGACY_SKETCH_IDS = listOf(
+            "sketch-brass",
+            "sketch-night",
+            "sketch-tide",
+            "sketch-lantern",
+        )
     }
 }

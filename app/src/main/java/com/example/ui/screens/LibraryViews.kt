@@ -35,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,6 +92,11 @@ fun LibraryScreenContent(
     vm: VelourViewModel,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onRequestMediaAudio: () -> Unit,
+    onOpenAllFilesSettings: () -> Unit,
+    onOpenAppSettings: () -> Unit,
 ) {
     val visibleTracks = remember(state.tracks, state.settings.minDuration, state.settings.hiddenFolders) {
         filterTracks(state.tracks, state.settings.minDuration, state.settings.hiddenFolders)
@@ -141,11 +147,29 @@ fun LibraryScreenContent(
             }
             TrackBrowser(screen.folder, list, showBack = true, state, vm, onPickFiles)
         }
+        is Screen.FileBrowser -> FileBrowserScreen(
+            initialPath = screen.initialPath,
+            state = state,
+            vm = vm,
+            onOpenAllFilesSettings = onOpenAllFilesSettings,
+            onRequestMediaAudio = onRequestMediaAudio,
+        )
         is Screen.Playlists -> PlaylistsView(state, vm, onPickFiles)
         is Screen.PlaylistDetail -> PlaylistDetailView(screen.id, state, vm, onPickFiles)
         is Screen.Search -> SearchView(visibleTracks, state, vm)
         is Screen.SettingsHome -> SettingsHomeView(vm)
-        is Screen.SettingsDetail -> SettingsDetailView(screen.page, state, vm, onPickFiles, onPickFolder)
+        is Screen.SettingsDetail -> SettingsDetailView(
+            page = screen.page,
+            state = state,
+            vm = vm,
+            onPickFiles = onPickFiles,
+            onPickFolder = onPickFolder,
+            onRequestNotifications = onRequestNotifications,
+            onOpenNotificationSettings = onOpenNotificationSettings,
+            onRequestMediaAudio = onRequestMediaAudio,
+            onOpenAllFilesSettings = onOpenAllFilesSettings,
+            onOpenAppSettings = onOpenAppSettings,
+        )
     }
 }
 
@@ -225,17 +249,7 @@ private fun HomeView(
             }
         }
 
-        if (state.preparing != null) {
-            item(key = "preparing") {
-                Text(
-                    text = "Preparing ${state.preparing}…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = t.accent,
-                )
-            }
-        }
-
-        if (tracks.isEmpty() && state.preparing == null) {
+        if (tracks.isEmpty()) {
             item(key = "empty-room") {
                 val shape = RoundedCornerShape(t.cardRadius)
                 Column(
@@ -258,15 +272,25 @@ private fun HomeView(
                         color = t.muted,
                     )
                     Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = onPickFiles,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = t.accent,
-                            contentColor = t.accentInk,
-                        ),
-                        shape = CircleShape,
-                    ) {
-                        Text(stringResource(R.string.add_music))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { vm.open(Screen.FileBrowser(null)) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = t.accent,
+                                contentColor = t.accentInk,
+                            ),
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("empty_browse_storage"),
+                        ) {
+                            Text(stringResource(R.string.browse_storage))
+                        }
+                        OutlinedButton(
+                            onClick = onPickFiles,
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("empty_add_music"),
+                        ) {
+                            Text(stringResource(R.string.add_music), color = t.fg)
+                        }
                     }
                 }
             }
@@ -716,8 +740,19 @@ private fun FoldersView(
                 vm.open(Screen.SettingsHome)
             }
         }
+        item {
+            Box(modifier = Modifier.padding(horizontal = t.pagePaddingX, vertical = 6.dp)) {
+                OutlinedButton(
+                    onClick = { vm.open(Screen.FileBrowser(null)) },
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Browse device storage", color = t.accent)
+                }
+            }
+        }
         if (folders.isEmpty()) {
-            item { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No folders yet.") } }
+            item { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No library folders yet.") } }
         } else {
             items(folders, key = { it.folder }) { folder ->
                 Row(

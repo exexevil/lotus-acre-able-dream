@@ -7,9 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -21,46 +18,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.People
-import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.MusicSheet
-import com.example.data.NavId
-import com.example.data.NavIndicator
-import com.example.data.NavStyle
 import com.example.data.Screen
-import com.example.data.matchesTab
-import com.example.data.toScreen
 import com.example.ui.components.SelectBar
+import com.example.ui.components.VelourDock
+import com.example.ui.components.VelourNavRail
 import com.example.ui.components.VelourToast
 import com.example.ui.screens.LibraryScreenContent
 import com.example.ui.screens.MiniPlayer
@@ -74,6 +51,11 @@ fun VelourApp(
     vm: VelourViewModel,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onRequestMediaAudio: () -> Unit,
+    onOpenAllFilesSettings: () -> Unit,
+    onOpenAppSettings: () -> Unit,
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val progressSec by vm.progressSec.collectAsStateWithLifecycle()
@@ -105,7 +87,11 @@ fun VelourApp(
                         .statusBarsPadding()
                         .navigationBarsPadding(),
                 ) {
-                    VelourNavRail(state = state, vm = vm)
+                    VelourNavRail(
+                        screen = state.screen,
+                        settings = state.settings,
+                        onSelectTab = vm::tab,
+                    )
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -118,7 +104,17 @@ fun VelourApp(
                                 .fillMaxWidth()
                                 .widthIn(max = 768.dp),
                         ) {
-                            MainBody(state, vm, onPickFiles, onPickFolder)
+                            MainBody(
+                                state = state,
+                                vm = vm,
+                                onPickFiles = onPickFiles,
+                                onPickFolder = onPickFolder,
+                                onRequestNotifications = onRequestNotifications,
+                                onOpenNotificationSettings = onOpenNotificationSettings,
+                                onRequestMediaAudio = onRequestMediaAudio,
+                                onOpenAllFilesSettings = onOpenAllFilesSettings,
+                                onOpenAppSettings = onOpenAppSettings,
+                            )
                         }
                         BottomBars(state, progressSec, vm, includeDock = false)
                     }
@@ -137,7 +133,17 @@ fun VelourApp(
                             .fillMaxWidth()
                             .widthIn(max = 768.dp),
                     ) {
-                        MainBody(state, vm, onPickFiles, onPickFolder)
+                        MainBody(
+                            state = state,
+                            vm = vm,
+                            onPickFiles = onPickFiles,
+                            onPickFolder = onPickFolder,
+                            onRequestNotifications = onRequestNotifications,
+                            onOpenNotificationSettings = onOpenNotificationSettings,
+                            onRequestMediaAudio = onRequestMediaAudio,
+                            onOpenAllFilesSettings = onOpenAllFilesSettings,
+                            onOpenAppSettings = onOpenAppSettings,
+                        )
                     }
                     BottomBars(state, progressSec, vm, includeDock = true)
                 }
@@ -165,6 +171,30 @@ fun VelourApp(
             }
 
             SheetsAndDialogsHost(state = state, vm = vm)
+
+            if (state.showNotifRationale) {
+                AlertDialog(
+                    onDismissRequest = { vm.dismissNotifRationale(markAsked = true) },
+                    containerColor = t.surface,
+                    titleContentColor = t.fg,
+                    textContentColor = t.muted,
+                    title = { Text(stringResource(R.string.notif_rationale_title)) },
+                    text = { Text(stringResource(R.string.notif_rationale_body)) },
+                    dismissButton = {
+                        TextButton(onClick = { vm.dismissNotifRationale(markAsked = true) }) {
+                            Text(stringResource(R.string.not_now), color = t.muted)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            vm.dismissNotifRationale(markAsked = true)
+                            onRequestNotifications()
+                        }) {
+                            Text(stringResource(R.string.allow), color = t.accent)
+                        }
+                    },
+                )
+            }
         }
     }
 }
@@ -175,6 +205,11 @@ private fun MainBody(
     vm: VelourViewModel,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onRequestMediaAudio: () -> Unit,
+    onOpenAllFilesSettings: () -> Unit,
+    onOpenAppSettings: () -> Unit,
 ) {
     val t = Velour.tokens
     if (!state.ready) {
@@ -184,14 +219,24 @@ private fun MainBody(
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displayLarge.copy(fontStyle = FontStyle.Italic), color = t.fg)
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = state.preparing?.let { "Preparing $it" } ?: stringResource(R.string.opening_library),
+                    text = stringResource(R.string.opening_library),
                     style = MaterialTheme.typography.bodyMedium,
                     color = t.muted,
                 )
             }
         }
     } else {
-        LibraryScreenContent(state, vm, onPickFiles, onPickFolder)
+        LibraryScreenContent(
+            state = state,
+            vm = vm,
+            onPickFiles = onPickFiles,
+            onPickFolder = onPickFolder,
+            onRequestNotifications = onRequestNotifications,
+            onOpenNotificationSettings = onOpenNotificationSettings,
+            onRequestMediaAudio = onRequestMediaAudio,
+            onOpenAllFilesSettings = onOpenAllFilesSettings,
+            onOpenAppSettings = onOpenAppSettings,
+        )
     }
 }
 
@@ -230,131 +275,11 @@ private fun BottomBars(
         }
         MiniPlayer(state = state, progressSec = progressSec, vm = vm)
         if (includeDock) {
-            VelourDock(state = state, vm = vm)
-        }
-    }
-}
-
-private fun navIcon(id: NavId): ImageVector = when (id) {
-    NavId.HOME -> Icons.Rounded.Home
-    NavId.SONGS -> Icons.Rounded.MusicNote
-    NavId.ALBUMS -> Icons.Rounded.Album
-    NavId.ARTISTS -> Icons.Rounded.People
-    NavId.FOLDERS -> Icons.Rounded.Folder
-    NavId.PLAYLISTS -> Icons.Rounded.QueueMusic
-    NavId.FAVORITES -> Icons.Rounded.Favorite
-    NavId.SEARCH -> Icons.Rounded.Search
-}
-
-@Composable
-private fun VelourDock(state: VelourUiState, vm: VelourViewModel) {
-    val t = Velour.tokens
-    val s = state.settings
-    val dockBg = when (s.navStyle) {
-        NavStyle.SOLID -> t.surface
-        NavStyle.TRANSLUCENT -> t.surface.copy(alpha = 0.88f)
-        NavStyle.GLASS -> t.surface.copy(alpha = 0.78f)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = t.pagePaddingX)
-            .padding(top = 2.dp, bottom = 10.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
-                .background(dockBg)
-                .border(1.dp, t.line, RoundedCornerShape(26.dp))
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            s.navItems.forEach { id ->
-                val active = state.screen.matchesTab(id)
-                val pillBg = if (active && s.navIndicator == NavIndicator.PILL) t.surface2 else Color.Transparent
-                val tint = if (active) t.accent else t.muted
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(pillBg)
-                        .clickable { vm.tab(id.toScreen()) }
-                        .testTag("nav_tab_${id.key}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (active && s.navIndicator == NavIndicator.LINE) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 4.dp)
-                                .width(18.dp)
-                                .height(2.5.dp)
-                                .clip(CircleShape)
-                                .background(t.accent),
-                        )
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = navIcon(id),
-                            contentDescription = id.label,
-                            tint = tint,
-                            modifier = Modifier.size(21.dp),
-                        )
-                        if (s.navLabels) {
-                            Text(
-                                text = id.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = tint,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun VelourNavRail(state: VelourUiState, vm: VelourViewModel) {
-    val t = Velour.tokens
-    val s = state.settings
-    Column(
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(88.dp)
-            .background(t.surface)
-            .border(width = 1.dp, color = t.line)
-            .padding(vertical = 20.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        s.navItems.forEach { id ->
-            val active = state.screen.matchesTab(id)
-            val tint = if (active) t.accent else t.muted
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (active && s.navIndicator == NavIndicator.PILL) t.surface2 else Color.Transparent)
-                    .clickable { vm.tab(id.toScreen()) }
-                    .padding(vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(navIcon(id), contentDescription = id.label, tint = tint, modifier = Modifier.size(22.dp))
-                if (s.navLabels) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(id.label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            VelourDock(
+                screen = state.screen,
+                settings = state.settings,
+                onSelectTab = vm::tab,
+            )
         }
     }
 }

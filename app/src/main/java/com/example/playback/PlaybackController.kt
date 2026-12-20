@@ -1,0 +1,116 @@
+package com.example.playback
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.example.data.Track
+import com.example.data.VelourDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Application-scoped singleton that owns AudioEngine + VelourDatabase so
+ * VelourPlaybackService and VelourViewModel share the exact same MediaSession,
+ * MediaPlayer, queue, and state without leaking any Activity.
+ */
+class PlaybackController private constructor(context: Context) {
+    val appContext: Context = context.applicationContext
+    val db: VelourDatabase = VelourDatabase(appContext)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _tracks = MutableStateFlow<List<Track>>(emptyList())
+    val tracks: StateFlow<List<Track>> = _tracks.asStateFlow()
+
+    @Volatile
+    private var cachedArtPath: String? = null
+    @Volatile
+    private var cachedArtBitmap: Bitmap? = null
+
+    val engine: AudioEngine = AudioEngine(
+        context = appContext,
+        resolveAudioFile = { id -> db.audioFileFor(id) },
+        resolveTrack = { id -> _tracks.value.firstOrNull { it.id == id } },
+        resolveArtBitmap = { path -> loadNotificationArt(path) },
+        onSessionSave = { session -> db.saveSession(session) },
+        onProgressSave = { id, pos ->
+            _tracks.value = _tracks.value.map { if (it.id == id) it.copy(lastPosition = pos) else it }
+            ioScope.launch { runCatching { db.patchPosition(id, pos) } }
+        },
+        onPlayed = { id ->
+            val now = System.currentTimeMillis()
+            var nextCount = 0
+            _tracks.value = _tracks.value.map {
+                if (it.id == id) {
+                    nextCount = it.playCount + 1
+                    it.copy(playCount = nextCount, lastPlayed = now, lastPosition = 0.0)
+                } else it
+            }
+            val countToSave = nextCount
+            ioScope.launch { runCatching { db.patchPlayed(id, countToSave, now) } }
+        },
+        onStateChangedForNotification = { hasTrack, isPlaying ->
+            VelourPlaybackService.sync(appContext, hasTrack, isPlaying)
+        },
+    )
+
+    fun setTracks(list: List<Track>) {
+        _tracks.value = list
+    }
+
+    fun currentTrack(): Track? {
+        val id = engine.playback.value.trackId ?: return null
+        return _tracks.value.firstOrNull { it.id == id }
+    }
+
+    fun currentArtBitmap(): Bitmap? = loadNotificationArt(currentTrack()?.artPath)
+
+    private fun loadNotificationArt(path: String?): Bitmap? {
+        if (path.isNullOrBlank()) {
+            cachedArtPath = null
+            cachedArtBitmap = null
+            return null
+        }
+        if (path == cachedArtPath && cachedArtBitmap != null && !cachedArtBitmap!!.isRecycled) {
+            return cachedArtBitmap
+        }
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            val maxDim = 256
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= maxDim && bounds.outHeight / (sample * 2) >= maxDim) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bmp = BitmapFactory.decodeFile(path, opts)
+            cachedArtPath = path
+            cachedArtBitmap = bmp
+            bmp
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun invalidateArtCache() {
+        cachedArtPath = null
+        cachedArtBitmap = null
+    }
+
+    companion object {
+        @Volatile
+        private var instance: PlaybackController? = null
+
+        fun get(context: Context): PlaybackController =
+            instance ?: synchronized(this) {
+                instance ?: PlaybackController(context.applicationContext).also { instance = it }
+            }
+    }
+}

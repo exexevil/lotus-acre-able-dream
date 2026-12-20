@@ -177,6 +177,7 @@ enum class NavId(val key: String, val label: String) {
     ALBUMS("albums", "Albums"),
     ARTISTS("artists", "Artists"),
     FOLDERS("folders", "Folders"),
+    FILES("files", "Files"),
     PLAYLISTS("playlists", "Playlists"),
     FAVORITES("favorites", "Favorites"),
     SEARCH("search", "Search");
@@ -203,13 +204,15 @@ enum class HomeSection(val key: String, val label: String) {
 
 enum class SettingsPage(val key: String, val label: String, val detail: String) {
     APPEARANCE("appearance", "Appearance", "Glass, accent, type, density"),
+    PERMISSIONS("permissions", "Permissions", "Notifications, all files, media audio"),
+    STORAGE("storage", "Storage & files", "File browser, thumbnails, scanning"),
     HOME("home", "Home", "Sections, order, artwork size"),
     PLAYER("player", "Player", "Layout, motion, controls"),
     MINI("mini", "Mini player", "Style and what stays visible"),
-    NAVIGATION("navigation", "Navigation", "Bar items, labels, indicator"),
+    NAVIGATION("navigation", "Navigation", "Bar items, drag gesture, animation"),
     PLAYBACK("playback", "Playback", "Resume, speed, shuffle, repeat"),
     LIBRARY("library", "Library", "Files, folders, sorting"),
-    PERFORMANCE("performance", "Performance", "Motion, artwork, cache"),
+    PERFORMANCE("performance", "Performance", "Motion, artwork, thumbnail cache"),
 }
 
 enum class MixKind(val title: String) {
@@ -234,7 +237,7 @@ data class Track(
     val lastPlayed: Long,
     val lastPosition: Double,
     val favorite: Boolean,
-    val origin: String, // "sketch" | "file"
+    val origin: String, // "file"
     val artPath: String?,
 )
 
@@ -255,6 +258,7 @@ sealed interface Screen {
     data class Artist(val artist: String) : Screen
     data object Folders : Screen
     data class Folder(val folder: String) : Screen
+    data class FileBrowser(val initialPath: String? = null) : Screen
     data object Playlists : Screen
     data class PlaylistDetail(val id: String) : Screen
     data object Favorites : Screen
@@ -310,6 +314,9 @@ data class Settings(
     val navLabels: Boolean = true,
     val navStyle: NavStyle = NavStyle.GLASS,
     val navIndicator: NavIndicator = NavIndicator.PILL,
+    val navDragEnabled: Boolean = true,
+    val navAnimations: Boolean = true,
+    val navHaptics: Boolean = true,
     val shuffleDefault: Boolean = false,
     val repeatDefault: RepeatMode = RepeatMode.OFF,
     val resumeOnLaunch: Boolean = false,
@@ -318,6 +325,10 @@ data class Settings(
     val reduceMotion: Boolean = false,
     val disableEffects: Boolean = false,
     val lightweightArt: Boolean = false,
+    val showFileThumbnails: Boolean = true,
+    val showHiddenFiles: Boolean = false,
+    val autoScanFolder: String? = null,
+    val notifPermissionAsked: Boolean = false,
     val minDuration: Int = 0,
     val hiddenFolders: List<String> = emptyList(),
     val sort: SortKey = SortKey.TITLE,
@@ -374,6 +385,7 @@ fun NavId.toScreen(): Screen = when (this) {
     NavId.ALBUMS -> Screen.Albums
     NavId.ARTISTS -> Screen.Artists
     NavId.FOLDERS -> Screen.Folders
+    NavId.FILES -> Screen.FileBrowser(null)
     NavId.PLAYLISTS -> Screen.Playlists
     NavId.FAVORITES -> Screen.Favorites
     NavId.SEARCH -> Screen.Search
@@ -385,6 +397,7 @@ fun Screen.matchesTab(id: NavId): Boolean = when (this) {
     is Screen.Albums -> id == NavId.ALBUMS
     is Screen.Artists -> id == NavId.ARTISTS
     is Screen.Folders -> id == NavId.FOLDERS
+    is Screen.FileBrowser -> id == NavId.FILES
     is Screen.Playlists -> id == NavId.PLAYLISTS
     is Screen.Favorites -> id == NavId.FAVORITES
     is Screen.Search -> id == NavId.SEARCH

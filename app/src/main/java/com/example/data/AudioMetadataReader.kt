@@ -78,4 +78,54 @@ object AudioMetadataReader {
             artBytes = artBytes,
         )
     }
+
+    fun readFile(file: java.io.File): ImportedAudioMeta? {
+        if (!file.exists() || !file.isFile || file.length() <= 0L) return null
+        val displayName = file.name
+        val sizeBytes = file.length()
+        val mime = FileRepository.mimeFor(file)
+        val isAudio = mime.startsWith("audio/") ||
+            Regex("\\.(mp3|flac|wav|aac|m4a|ogg|opus|wma|amr|aiff)$", RegexOption.IGNORE_CASE).containsMatchIn(displayName)
+        if (!isAudio) return null
+
+        val (nameArtist, nameTitle) = titleFromFileName(displayName)
+        var title = ""
+        var artist = ""
+        var album = ""
+        var durationSec = 0.0
+        var trackNo: Int? = null
+        var artBytes: ByteArray? = null
+
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE).orEmpty().trim()
+            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST).orEmpty().trim()
+            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).orEmpty().trim()
+            val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            durationSec = durMs / 1000.0
+            val trackRaw = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+            trackNo = trackRaw?.substringBefore('/')?.trim()?.toIntOrNull()
+            artBytes = retriever.embeddedPicture
+        } catch (_: Throwable) {
+            // Fall back to filename metadata when container tags are unreadable.
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Throwable) {
+            }
+        }
+
+        return ImportedAudioMeta(
+            title = title.ifBlank { nameTitle.ifBlank { "Unknown title" } },
+            artist = artist.ifBlank { nameArtist.ifBlank { "Unknown artist" } },
+            album = album.ifBlank { "Unknown album" },
+            durationSec = durationSec,
+            trackNo = trackNo,
+            mime = mime,
+            displayName = displayName,
+            sizeBytes = sizeBytes,
+            artBytes = artBytes,
+        )
+    }
 }

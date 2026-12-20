@@ -32,9 +32,11 @@ class AudioEngine(
     private val context: Context,
     private val resolveAudioFile: (String) -> File,
     private val resolveTrack: (String) -> Track?,
+    private val resolveArtBitmap: (String?) -> android.graphics.Bitmap?,
     private val onSessionSave: (SessionState) -> Unit,
     private val onProgressSave: (String, Double) -> Unit,
     private val onPlayed: (String) -> Unit,
+    private val onStateChangedForNotification: (hasTrack: Boolean, isPlaying: Boolean) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -70,7 +72,7 @@ class AudioEngine(
     private val mediaSession: MediaSession = MediaSession(context, "VelourMediaSession").apply {
         setCallback(object : MediaSession.Callback() {
             override fun onPlay() {
-                toggle()
+                if (!playing) toggle()
             }
 
             override fun onPause() {
@@ -95,6 +97,9 @@ class AudioEngine(
         })
         isActive = true
     }
+
+    val sessionToken: MediaSession.Token
+        get() = mediaSession.sessionToken
 
     private fun currentPlayback(): PlaybackState = PlaybackState(
         trackId = queueIds.getOrNull(index),
@@ -122,9 +127,11 @@ class AudioEngine(
     }
 
     private fun emit() {
-        _playback.value = currentPlayback()
+        val pb = currentPlayback()
+        _playback.value = pb
         persistSession()
         syncMediaSession()
+        onStateChangedForNotification(pb.trackId != null, pb.playing)
     }
 
     private fun syncMediaSession() {
@@ -136,6 +143,7 @@ class AudioEngine(
                     .setState(AndroidPlaybackState.STATE_NONE, 0L, speed)
                     .build()
             )
+            mediaSession.setMetadata(null)
             return
         }
         val metaBuilder = MediaMetadata.Builder()
@@ -143,6 +151,10 @@ class AudioEngine(
             .putString(MediaMetadata.METADATA_KEY_ARTIST, track.artist)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, track.album)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, (track.duration * 1000.0).toLong())
+        resolveArtBitmap(track.artPath)?.let { art ->
+            metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+            metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, art)
+        }
         mediaSession.setMetadata(metaBuilder.build())
 
         val actions = AndroidPlaybackState.ACTION_PLAY or

@@ -1,12 +1,15 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import com.example.permissions.PermissionManager
 import com.example.ui.VelourApp
 import com.example.ui.VelourViewModel
 
@@ -37,6 +40,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        vm.markNotificationPermissionAsked()
+        vm.refreshPermissions()
+        if (!granted) {
+            vm.notify("Notifications disabled. You can enable them anytime in Settings.")
+        }
+    }
+
+    private val mediaAudioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        vm.refreshPermissions()
+        if (granted) {
+            vm.notify("Audio library access granted.")
+        } else {
+            vm.notify("Audio permission denied. You can still pick files or open Settings.")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -45,8 +69,26 @@ class MainActivity : ComponentActivity() {
                 vm = vm,
                 onPickFiles = { filePicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
+                onRequestNotifications = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        PermissionManager.openNotificationSettings(this)
+                    }
+                },
+                onOpenNotificationSettings = { PermissionManager.openNotificationSettings(this) },
+                onRequestMediaAudio = {
+                    mediaAudioPermissionLauncher.launch(PermissionManager.mediaPermissionForApi())
+                },
+                onOpenAllFilesSettings = { PermissionManager.openAllFilesAccessSettings(this) },
+                onOpenAppSettings = { PermissionManager.openAppSettings(this) },
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.refreshPermissions()
     }
 
     override fun onStop() {

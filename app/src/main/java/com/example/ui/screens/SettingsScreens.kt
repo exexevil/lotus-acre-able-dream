@@ -28,6 +28,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -35,7 +36,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import android.os.Environment
+import java.io.File
+import com.example.data.FileRepository
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -130,9 +135,19 @@ fun SettingsDetailView(
     vm: VelourViewModel,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onRequestMediaAudio: () -> Unit,
+    onOpenAllFilesSettings: () -> Unit,
+    onOpenAppSettings: () -> Unit,
 ) {
     val t = Velour.tokens
     val s = state.settings
+    val perms = state.permissions
+    LaunchedEffect(page) {
+        if (page == SettingsPage.PERMISSIONS) vm.refreshPermissions()
+        if (page == SettingsPage.STORAGE || page == SettingsPage.PERFORMANCE) vm.refreshThumbCacheSize()
+    }
     val folders = remember(state.tracks) { groupFolders(state.tracks) }
 
     LazyColumn(
@@ -205,6 +220,91 @@ fun SettingsDetailView(
                         options = DensityMode.entries.map { it to it.label },
                         onSelect = { v -> vm.patchSettings { it.copy(density = v) } },
                     )
+                }
+
+                SettingsPage.PERMISSIONS -> {
+                    Text(
+                        "Permissions update automatically when you return from Android Settings.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = t.muted,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                    PermissionCardRow(
+                        title = "Notification Access",
+                        description = "Shows the current track, album art, and play/pause/next/previous controls on the lock screen and notification shade.",
+                        granted = perms.notificationsGranted,
+                        primaryLabel = if (perms.notificationsRuntimeRequired) "Enable" else "Settings",
+                        onPrimary = {
+                            if (perms.notificationsRuntimeRequired) onRequestNotifications()
+                            else onOpenNotificationSettings()
+                        },
+                        onOpenSettings = onOpenNotificationSettings,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PermissionCardRow(
+                        title = "Manage All Files Access",
+                        description = "Special access allowing Velour's built-in file manager to browse, organize, copy, move, and delete files across shared storage.",
+                        granted = perms.allFilesGranted,
+                        primaryLabel = if (perms.allFilesGranted) "Manage" else "Allow access",
+                        onPrimary = onOpenAllFilesSettings,
+                        onOpenSettings = onOpenAllFilesSettings,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PermissionCardRow(
+                        title = "Music Library Access",
+                        description = "Allows scanning audio folders directly from your device without picking files one by one.",
+                        granted = perms.mediaAudioGranted,
+                        primaryLabel = if (perms.mediaAudioGranted) "Granted" else "Grant access",
+                        onPrimary = onRequestMediaAudio,
+                        onOpenSettings = onOpenAppSettings,
+                    )
+                }
+
+                SettingsPage.STORAGE -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = { vm.open(Screen.FileBrowser(null)) },
+                            colors = ButtonDefaults.buttonColors(containerColor = t.accent, contentColor = t.accentInk),
+                            shape = CircleShape,
+                        ) { Text("Open file browser") }
+                        OutlinedButton(
+                            onClick = {
+                                val musicDir = File(Environment.getExternalStorageDirectory(), Environment.DIRECTORY_MUSIC)
+                                vm.scanDeviceFolder(musicDir.absolutePath)
+                            },
+                            shape = CircleShape,
+                        ) { Text("Scan Music", color = t.fg) }
+                    }
+                    SettingToggleRow(
+                        label = "Show file thumbnails",
+                        detail = "Embedded album art, image previews, and video frames with disk caching.",
+                        checked = s.showFileThumbnails,
+                        onToggle = { v -> vm.patchSettings { it.copy(showFileThumbnails = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Show hidden files",
+                        detail = "Display files and folders starting with a dot (.).",
+                        checked = s.showHiddenFiles,
+                        onToggle = { v -> vm.patchSettings { it.copy(showHiddenFiles = v) } },
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "Thumbnail cache: ${FileRepository.formatBytes(state.thumbCacheBytes)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = t.muted,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = vm::clearThumbnailCache,
+                        shape = CircleShape,
+                    ) {
+                        Text("Clear thumbnail cache", color = t.fg)
+                    }
                 }
 
                 SettingsPage.HOME -> {
@@ -343,6 +443,24 @@ fun SettingsDetailView(
                         options = NavIndicator.entries.map { it to it.label },
                         onSelect = { v -> vm.patchSettings { it.copy(navIndicator = v) } },
                     )
+                    SettingToggleRow(
+                        label = "Finger-following drag",
+                        detail = "Drag horizontally along the bottom bar to switch screens smoothly.",
+                        checked = s.navDragEnabled,
+                        onToggle = { v -> vm.patchSettings { it.copy(navDragEnabled = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Spring indicator animation",
+                        detail = "Use smooth spring physics when switching or releasing tabs.",
+                        checked = s.navAnimations,
+                        onToggle = { v -> vm.patchSettings { it.copy(navAnimations = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Touch feedback",
+                        detail = "Subtle haptic tick when crossing each navigation destination.",
+                        checked = s.navHaptics,
+                        onToggle = { v -> vm.patchSettings { it.copy(navHaptics = v) } },
+                    )
                 }
 
                 SettingsPage.PLAYBACK -> {
@@ -391,8 +509,8 @@ fun SettingsDetailView(
                             shape = CircleShape,
                         ) { Text("Add folder") }
                     }
-                    TextButton(onClick = vm::restoreSketches) {
-                        Text("Restore sketches", color = t.accent)
+                    TextButton(onClick = { vm.open(Screen.FileBrowser(null)) }) {
+                        Text("Browse device storage", color = t.accent)
                     }
                     SettingChoiceRow(
                         label = "Hide songs shorter than",
@@ -444,7 +562,7 @@ fun SettingsDetailView(
                         onClick = {
                             vm.ask(
                                 title = "Clear the whole library?",
-                                body = "Songs, sketches, and stored audio on this device will be removed. Playlists remain empty.",
+                                body = "Imported songs and cached audio in Velour will be removed. Your original device files are untouched.",
                                 confirm = "Clear library",
                                 danger = true,
                                 run = vm::clearLibrary,
@@ -469,17 +587,31 @@ fun SettingsDetailView(
                     )
                     SettingToggleRow(
                         label = "Lightweight artwork",
-                        detail = "New imports and sketches use smaller covers.",
+                        detail = "New imports use smaller covers to save memory.",
                         checked = s.lightweightArt,
                         onToggle = { v -> vm.patchSettings { it.copy(lightweightArt = v) } },
                     )
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = vm::reloadArt,
-                        colors = ButtonDefaults.buttonColors(containerColor = t.surface2, contentColor = t.fg),
-                        shape = CircleShape,
-                    ) {
-                        Text("Reload artwork")
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "File thumbnail cache: ${FileRepository.formatBytes(state.thumbCacheBytes)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = t.muted,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = vm::reloadArt,
+                            colors = ButtonDefaults.buttonColors(containerColor = t.surface2, contentColor = t.fg),
+                            shape = CircleShape,
+                        ) {
+                            Text("Reload artwork")
+                        }
+                        OutlinedButton(
+                            onClick = vm::clearThumbnailCache,
+                            shape = CircleShape,
+                        ) {
+                            Text("Clear thumbs", color = t.fg)
+                        }
                     }
                 }
             }
@@ -654,5 +786,61 @@ private fun ReorderToggleRow(
             )
         }
         HorizontalDivider(color = t.line)
+    }
+}
+
+@Composable
+private fun PermissionCardRow(
+    title: String,
+    description: String,
+    granted: Boolean,
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val t = Velour.tokens
+    val shape = RoundedCornerShape(t.cardRadius)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(t.surface)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = t.fg)
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (granted) t.accent.copy(alpha = 0.2f) else t.danger.copy(alpha = 0.18f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = if (granted) "Granted" else "Not granted",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (granted) t.accent else t.danger,
+                )
+            }
+        }
+        Text(description, style = MaterialTheme.typography.bodyMedium, color = t.muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!granted) {
+                Button(
+                    onClick = onPrimary,
+                    colors = ButtonDefaults.buttonColors(containerColor = t.accent, contentColor = t.accentInk),
+                    shape = CircleShape,
+                ) {
+                    Text(primaryLabel)
+                }
+            }
+            OutlinedButton(onClick = onOpenSettings, shape = CircleShape) {
+                Text("System settings", color = t.fg)
+            }
+        }
     }
 }

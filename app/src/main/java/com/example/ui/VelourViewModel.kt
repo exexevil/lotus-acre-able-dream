@@ -3,28 +3,30 @@ package com.example.ui
 import android.app.Application
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AudioMetadataReader
 import com.example.data.ConfirmDialog
+import com.example.data.FileRepository
+import com.example.data.FileThumbCache
 import com.example.data.HomeSection
 import com.example.data.MusicSheet
 import com.example.data.NavId
 import com.example.data.PlaybackState
 import com.example.data.Playlist
-import com.example.data.SKETCHES
-import com.example.data.SKETCH_SECONDS
 import com.example.data.Screen
 import com.example.data.Settings
 import com.example.data.Track
-import com.example.data.VelourDatabase
 import com.example.data.downscaleBytesToFile
 import com.example.data.paintCoverToFile
-import com.example.data.renderSketchToFile
 import com.example.data.sampleAmbientColors
 import com.example.data.shuffleAfter
+import com.example.permissions.PermissionManager
+import com.example.permissions.PermissionSnapshot
 import com.example.playback.AudioEngine
+import com.example.playback.PlaybackController
 import com.example.ui.components.ArtworkCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,14 +37,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.UUID
 
+@Immutable
 data class ImportProgress(val done: Int, val total: Int)
 
+@Immutable
 data class VelourUiState(
     val ready: Boolean = false,
-    val preparing: String? = null,
     val importing: ImportProgress? = null,
     val tracks: List<Track> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
@@ -61,47 +66,25 @@ data class VelourUiState(
     val ambient: Pair<Color, Color>? = null,
     val sleepUntilMs: Long? = null,
     val artRevision: Int = 0,
+    val permissions: PermissionSnapshot = PermissionSnapshot(),
+    val thumbCacheBytes: Long = 0L,
+    val showNotifRationale: Boolean = false,
 )
 
 class VelourViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val db = VelourDatabase(appContext)
+    private val controller = PlaybackController.get(appContext)
+    private val db = controller.db
 
-    private val _uiState = MutableStateFlow(VelourUiState())
+    private val _uiState = MutableStateFlow(
+        VelourUiState(
+            permissions = PermissionManager.snapshot(appContext),
+            playback = controller.engine.playback.value,
+        )
+    )
     val uiState: StateFlow<VelourUiState> = _uiState.asStateFlow()
 
-    val engine: AudioEngine = AudioEngine(
-        context = appContext,
-        resolveAudioFile = { id -> db.audioFileFor(id) },
-        resolveTrack = { id -> _uiState.value.tracks.firstOrNull { it.id == id } },
-        onSessionSave = { session -> db.saveSession(session) },
-        onProgressSave = { id, pos ->
-            _uiState.update { s ->
-                s.copy(tracks = s.tracks.map { if (it.id == id) it.copy(lastPosition = pos) else it })
-            }
-            viewModelScope.launch(Dispatchers.IO) {
-                runCatching { db.patchPosition(id, pos) }
-            }
-        },
-        onPlayed = { id ->
-            val now = System.currentTimeMillis()
-            var nextCount = 0
-            _uiState.update { s ->
-                s.copy(
-                    tracks = s.tracks.map {
-                        if (it.id == id) {
-                            nextCount = it.playCount + 1
-                            it.copy(playCount = nextCount, lastPlayed = now, lastPosition = 0.0)
-                        } else it
-                    }
-                )
-            }
-            viewModelScope.launch(Dispatchers.IO) {
-                runCatching { db.patchPlayed(id, nextCount, now) }
-            }
-        },
-    )
-
+    val engine: AudioEngine = controller.engine
     val progressSec: StateFlow<Double> = engine.progressSec
 
     private var toastJob: Job? = null
@@ -113,6 +96,13 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
             engine.playback.collect { pb ->
                 _uiState.update { it.copy(playback = pb) }
                 refreshAmbientIfNeeded(pb.trackId)
+            }
+        }
+        viewModelScope.launch {
+            controller.tracks.collect { list ->
+                if (_uiState.value.ready) {
+                    _uiState.update { it.copy(tracks = list) }
+                }
             }
         }
         boot()
@@ -139,68 +129,90 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val settings = withContext(Dispatchers.IO) { db.loadSettings() }
             val history = withContext(Dispatchers.IO) { db.loadSearchHistory() }
-            _uiState.update { it.copy(settings = settings, searchHistory = history) }
+            // Always purge legacy demo sketch rows and private sketch files without touching user music
+            withContext(Dispatchers.IO) { runCatching { db.purgeDemoSketches() } }
 
             val loadedTracks = withContext(Dispatchers.IO) { db.allTracks() }
             val loadedPlaylists = withContext(Dispatchers.IO) { db.allPlaylists() }
-            _uiState.update { it.copy(tracks = loadedTracks, playlists = loadedPlaylists, ready = true) }
+            val cacheBytes = withContext(Dispatchers.IO) { FileThumbCache.diskCacheSizeBytes(appContext) }
+            val perms = PermissionManager.snapshot(appContext)
 
-            if (loadedTracks.isEmpty()) {
-                val size = if (settings.lightweightArt) 280 else 480
-                for (def in SKETCHES) {
-                    _uiState.update { it.copy(preparing = def.title) }
-                    val track = withContext(Dispatchers.IO) {
-                        runCatching { writeSketch(def, size) }.getOrNull()
-                    }
-                    if (track != null) {
-                        _uiState.update { s ->
-                            s.copy(tracks = s.tracks.filter { it.id != track.id } + track)
-                        }
-                    } else {
-                        notify("Couldn't prepare ${def.title}.")
-                    }
-                }
-                _uiState.update { it.copy(preparing = null) }
+            controller.setTracks(loadedTracks)
+
+            val shouldPromptNotif = perms.notificationsRuntimeRequired &&
+                !perms.notificationsGranted &&
+                !settings.notifPermissionAsked
+
+            _uiState.update {
+                it.copy(
+                    settings = settings,
+                    searchHistory = history,
+                    tracks = loadedTracks,
+                    playlists = loadedPlaylists,
+                    permissions = perms,
+                    thumbCacheBytes = cacheBytes,
+                    showNotifRationale = shouldPromptNotif,
+                    ready = true,
+                )
             }
 
-            val session = withContext(Dispatchers.IO) { db.loadSession() }
-            val knownIds = _uiState.value.tracks.map { it.id }.toSet()
-            if (session != null && session.queueIds.any { it in knownIds }) {
-                val validQueue = session.queueIds.filter { it in knownIds }
-                val idx = session.index.coerceIn(0, validQueue.lastIndex)
-                val autoplay = settings.resumeOnLaunch && session.wasPlaying
-                engine.restore(session.copy(queueIds = validQueue, index = idx), autoplay)
-            } else {
-                engine.setRepeat(settings.repeatDefault)
-                engine.setSpeed(settings.speed)
+            // Do not interrupt an already-active background playback session on Activity recreate
+            if (engine.playback.value.queueIds.isEmpty()) {
+                val session = withContext(Dispatchers.IO) { db.loadSession() }
+                val knownIds = loadedTracks.map { it.id }.toSet()
+                if (session != null && session.queueIds.any { it in knownIds }) {
+                    val validQueue = session.queueIds.filter { it in knownIds }
+                    val idx = session.index.coerceIn(0, validQueue.lastIndex)
+                    val autoplay = settings.resumeOnLaunch && session.wasPlaying
+                    engine.restore(session.copy(queueIds = validQueue, index = idx), autoplay)
+                } else {
+                    engine.setRepeat(settings.repeatDefault)
+                    engine.setSpeed(settings.speed)
+                }
             }
         }
     }
 
-    private fun writeSketch(def: com.example.data.SketchDef, artSize: Int): Track {
-        val audioFile = db.audioFileFor(def.id)
-        val artFile = db.artFileFor(def.id)
-        renderSketchToFile(def, audioFile)
-        paintCoverToFile(def.id, def.title, artFile, artSize)
-        val track = Track(
-            id = def.id,
-            title = def.title,
-            artist = def.artist,
-            album = def.album,
-            folder = "Sketches",
-            duration = SKETCH_SECONDS.toDouble(),
-            trackNo = null,
-            mime = "audio/wav",
-            addedAt = System.currentTimeMillis(),
-            playCount = 0,
-            lastPlayed = 0L,
-            lastPosition = 0.0,
-            favorite = false,
-            origin = "sketch",
-            artPath = artFile.absolutePath,
-        )
-        db.putTrack(track)
-        return track
+    fun refreshPermissions() {
+        val snap = PermissionManager.snapshot(appContext)
+        _uiState.update { it.copy(permissions = snap) }
+    }
+
+    fun dismissNotifRationale(markAsked: Boolean) {
+        _uiState.update { it.copy(showNotifRationale = false) }
+        if (markAsked) {
+            markNotificationPermissionAsked()
+        }
+    }
+
+    fun markNotificationPermissionAsked() {
+        if (!_uiState.value.settings.notifPermissionAsked) {
+            patchSettings { it.copy(notifPermissionAsked = true) }
+        }
+    }
+
+    fun refreshThumbCacheSize() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val bytes = FileThumbCache.diskCacheSizeBytes(appContext)
+            _uiState.update { it.copy(thumbCacheBytes = bytes) }
+        }
+    }
+
+    fun clearThumbnailCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val before = FileThumbCache.diskCacheSizeBytes(appContext)
+            FileThumbCache.clearDisk(appContext)
+            ArtworkCache.clear()
+            controller.invalidateArtCache()
+            val after = FileThumbCache.diskCacheSizeBytes(appContext)
+            _uiState.update { it.copy(thumbCacheBytes = after, artRevision = it.artRevision + 1) }
+            val msg = if (before > 0L) {
+                "Cleared ${FileRepository.formatBytes(before)} thumbnail cache."
+            } else {
+                "Thumbnail cache is already empty."
+            }
+            notify(msg)
+        }
     }
 
     fun patchSettings(transform: (Settings) -> Settings) {
@@ -337,14 +349,14 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleFavorite(id: String) {
         val current = _uiState.value.tracks.firstOrNull { it.id == id } ?: return
         val nextFav = !current.favorite
-        _uiState.update { s ->
-            s.copy(tracks = s.tracks.map { if (it.id == id) it.copy(favorite = nextFav) else it })
-        }
+        val updated = _uiState.value.tracks.map { if (it.id == id) it.copy(favorite = nextFav) else it }
+        controller.setTracks(updated)
+        _uiState.update { it.copy(tracks = updated) }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { db.patchFavorite(id, nextFav) }.onFailure {
-                _uiState.update { s ->
-                    s.copy(tracks = s.tracks.map { if (it.id == id) it.copy(favorite = current.favorite) else it })
-                }
+                val reverted = _uiState.value.tracks.map { if (it.id == id) it.copy(favorite = current.favorite) else it }
+                controller.setTracks(reverted)
+                _uiState.update { it.copy(tracks = reverted) }
                 notify("Couldn't update favorites.")
             }
         }
@@ -362,14 +374,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                     runCatching { importSingleUri(uri, folderName, artSize) }.getOrNull()
                 }
                 if (imported != null) {
-                    _uiState.update { s ->
-                        val exists = s.tracks.any { it.id == imported.id }
-                        s.copy(
-                            tracks = if (exists) s.tracks.map { if (it.id == imported.id) imported else it }
-                            else s.tracks + imported
-                        )
-                    }
-                    ArtworkCache.evict(imported.artPath)
+                    upsertTrack(imported)
                     added += 1
                 } else {
                     failed += 1
@@ -381,6 +386,63 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                 added == 1 -> notify("Added 1 song.")
                 added > 1 -> notify("Added $added songs.")
                 else -> notify("No playable audio files in that selection.")
+            }
+        }
+    }
+
+    fun importAudioFiles(files: List<File>, folderName: String = "Imported") {
+        if (files.isEmpty()) return
+        viewModelScope.launch {
+            val artSize = if (_uiState.value.settings.lightweightArt) 280 else 480
+            var added = 0
+            var failed = 0
+            files.forEachIndexed { i, file ->
+                _uiState.update { it.copy(importing = ImportProgress(i, files.size)) }
+                val imported = withContext(Dispatchers.IO) {
+                    runCatching { importSingleFile(file, folderName, artSize) }.getOrNull()
+                }
+                if (imported != null) {
+                    upsertTrack(imported)
+                    added += 1
+                } else {
+                    failed += 1
+                }
+            }
+            _uiState.update { it.copy(importing = null) }
+            when {
+                added > 0 && failed > 0 -> notify("Imported $added song(s). $failed skipped.")
+                added == 1 -> notify("Imported 1 song.")
+                added > 1 -> notify("Imported $added songs.")
+                else -> notify("No playable audio files found.")
+            }
+        }
+    }
+
+    fun importAndPlayFile(file: File, folderName: String) {
+        viewModelScope.launch {
+            val artSize = if (_uiState.value.settings.lightweightArt) 280 else 480
+            val track = withContext(Dispatchers.IO) {
+                runCatching { importSingleFile(file, folderName, artSize) }.getOrNull()
+            }
+            if (track != null) {
+                upsertTrack(track)
+                playIds(_uiState.value.tracks.map { it.id }, track.id)
+                setPlayerOpen(true)
+            } else {
+                notify("Couldn't read that audio file.")
+            }
+        }
+    }
+
+    fun scanDeviceFolder(folderPath: String) {
+        viewModelScope.launch {
+            val folderLabel = File(folderPath).name.ifBlank { "Device" }
+            notify("Scanning $folderLabel…")
+            val files = FileRepository.scanAudioFiles(folderPath)
+            if (files.isEmpty()) {
+                notify("No audio files found in $folderLabel.")
+            } else {
+                importAudioFiles(files, folderLabel)
             }
         }
     }
@@ -421,6 +483,16 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                 importFileUris(childUris, folderName)
             }
         }
+    }
+
+    private fun upsertTrack(imported: Track) {
+        val cur = _uiState.value.tracks
+        val exists = cur.any { it.id == imported.id }
+        val next = if (exists) cur.map { if (it.id == imported.id) imported else it } else cur + imported
+        controller.setTracks(next)
+        _uiState.update { it.copy(tracks = next) }
+        ArtworkCache.evict(imported.artPath)
+        controller.invalidateArtCache()
     }
 
     private fun importSingleUri(uri: Uri, folderName: String, artSize: Int): Track? {
@@ -465,26 +537,47 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
         return track
     }
 
-    fun restoreSketches() {
-        viewModelScope.launch {
-            val size = if (_uiState.value.settings.lightweightArt) 280 else 480
-            val existingIds = _uiState.value.tracks.map { it.id }.toSet()
-            for (def in SKETCHES) {
-                if (def.id in existingIds) continue
-                _uiState.update { it.copy(preparing = def.title) }
-                val track = withContext(Dispatchers.IO) {
-                    runCatching { writeSketch(def, size) }.getOrNull()
-                }
-                if (track != null) {
-                    _uiState.update { s ->
-                        s.copy(tracks = s.tracks.filter { it.id != track.id } + track)
-                    }
-                } else {
-                    notify("Couldn't prepare ${def.title}.")
-                }
+    private fun importSingleFile(file: File, folderName: String, artSize: Int): Track? {
+        val meta = AudioMetadataReader.readFile(file) ?: return null
+        val id = "file-${meta.sizeBytes}-${meta.displayName.hashCode().toUInt()}"
+        val audioFile = db.audioFileFor(id)
+        val artFile = db.artFileFor(id)
+
+        if (!audioFile.exists() || audioFile.length() != file.length()) {
+            FileInputStream(file).use { src ->
+                FileOutputStream(audioFile).use { dst -> src.copyTo(dst) }
             }
-            _uiState.update { it.copy(preparing = null) }
         }
+        if (audioFile.length() <= 0L) {
+            audioFile.delete()
+            return null
+        }
+
+        val wroteEmbedded = meta.artBytes?.let { downscaleBytesToFile(it, artFile, artSize) } ?: false
+        if (!wroteEmbedded && !artFile.exists()) {
+            paintCoverToFile(id, meta.title, artFile, artSize)
+        }
+
+        val existing = _uiState.value.tracks.firstOrNull { it.id == id }
+        val track = Track(
+            id = id,
+            title = meta.title,
+            artist = meta.artist,
+            album = meta.album,
+            folder = folderName,
+            duration = meta.durationSec,
+            trackNo = meta.trackNo,
+            mime = meta.mime,
+            addedAt = existing?.addedAt ?: System.currentTimeMillis(),
+            playCount = existing?.playCount ?: 0,
+            lastPlayed = existing?.lastPlayed ?: 0L,
+            lastPosition = existing?.lastPosition ?: 0.0,
+            favorite = existing?.favorite ?: false,
+            origin = "file",
+            artPath = artFile.absolutePath,
+        )
+        db.putTrack(track)
+        return track
     }
 
     fun removeTrack(id: String) {
@@ -497,15 +590,18 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                         p.copy(trackIds = p.trackIds.filter { it != id }).also { db.putPlaylist(it) }
                     } else p
                 }
+                val remainingTracks = _uiState.value.tracks.filter { it.id != id }
+                controller.setTracks(remainingTracks)
                 _uiState.update { s ->
                     s.copy(
-                        tracks = s.tracks.filter { it.id != id },
+                        tracks = remainingTracks,
                         playlists = updatedPlaylists,
                         selected = s.selected.filter { it != id },
                     )
                 }
             }
             ArtworkCache.evict(track?.artPath)
+            controller.invalidateArtCache()
             val positions = _uiState.value.playback.queueIds
                 .mapIndexedNotNull { idx, qid -> if (qid == id) idx else null }
                 .asReversed()
@@ -516,6 +612,8 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
     fun clearLibrary() {
         engine.clear()
         ArtworkCache.clear()
+        controller.invalidateArtCache()
+        controller.setTracks(emptyList())
         viewModelScope.launch(Dispatchers.IO) {
             db.clearTracks()
         }
@@ -631,6 +729,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
 
     fun reloadArt() {
         ArtworkCache.clear()
+        controller.invalidateArtCache()
         lastSampledArtKey = null
         _uiState.update { it.copy(artRevision = it.artRevision + 1) }
         refreshAmbientIfNeeded(_uiState.value.playback.trackId)
@@ -644,8 +743,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
-        engine.release()
-        db.close()
+        // PlaybackController is application-scoped so background playback & MediaSession keep running
         super.onCleared()
     }
 }

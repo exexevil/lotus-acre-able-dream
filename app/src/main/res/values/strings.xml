@@ -5,8 +5,9 @@
     <string name="now_playing">Now playing</string>
     <string name="opening_library">Opening your library</string>
     <string name="room_is_quiet">The room is quiet</string>
-    <string name="add_music_desc">Add songs from this device. They stay on this device and are never uploaded.</string>
+    <string name="add_music_desc">Browse your device storage or pick audio files to build your library. Everything stays on this device.</string>
     <string name="add_music">Add music</string>
+    <string name="browse_storage">Browse storage</string>
     <string name="cd_add_music">Add music</string>
     <string name="cd_search">Search</string>
     <string name="cd_settings">Settings</string>
@@ -27,5 +28,9 @@
     <string name="cd_stop">Stop</string>
     <string name="cd_close">Close</string>
     <string name="search_placeholder">Songs, artists, albums, playlists</string>
-    <string name="settings_subtitle">Every control here changes how Velour looks or plays. Music stays on this device.</string>
+    <string name="settings_subtitle">Every control here changes how Velour looks, plays, or accesses files. Music stays on this device.</string>
+    <string name="notif_rationale_title">Playback notifications</string>
+    <string name="notif_rationale_body">Allow notifications so Velour can display song details and lock-screen play, pause, next, and previous controls while music plays in the background.</string>
+    <string name="allow">Allow</string>
+    <string name="not_now">Not now</string>
 </resources>
