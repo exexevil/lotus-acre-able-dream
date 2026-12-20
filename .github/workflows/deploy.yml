@@ -1,0 +1,137 @@
+name: Deploy VELOUR Website to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "website/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & Validate Website
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Validate Website Files & Syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for required in website/index.html website/styles.css website/app.js website/config.js website/favicon.svg website/manifest.webmanifest website/.nojekyll website/assets/og-preview.png; do
+            if [ ! -f "$required" ]; then
+              echo "::error::Missing required website file: $required"
+              exit 1
+            fi
+          done
+          node --check website/config.js
+          node --check website/app.js
+          echo "All core website files and JavaScript syntax validated."
+
+      - name: Prepare Production Output
+        shell: bash
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          cp -r website _site
+
+          # Inject canonical & absolute og:image / twitter:image URLs for GitHub Pages project subpaths
+          if [ -n "${BASE_URL}" ]; then
+            export CLEAN_URL="${BASE_URL%/}"
+            node -e '
+              const fs = require("fs");
+              const url = process.env.CLEAN_URL;
+              let html = fs.readFileSync("_site/index.html", "utf8");
+              html = html.replace(/content="\.\/assets\/og-preview\.png"/g, `content="${url}/assets/og-preview.png"`);
+              html = html.replace("</head>", `  <link rel="canonical" href="${url}/">\n  <meta property="og:url" content="${url}/">\n</head>`);
+              fs.writeFileSync("_site/index.html", html, "utf8");
+            '
+          fi
+
+          # Verify every referenced local asset exists in _site
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const html = fs.readFileSync("_site/index.html", "utf8");
+            const matches = [...html.matchAll(/(?:src|href|srcset|data-shot)="\.\/([^"#?]+)"/g)];
+            const missing = [];
+            for (const m of matches) {
+              const target = path.join("_site", m[1]);
+              if (!fs.existsSync(target)) missing.push(m[1]);
+            }
+            if (missing.length) {
+              console.error("Missing referenced assets:", [...new Set(missing)]);
+              process.exit(1);
+            }
+            console.log(`Verified ${matches.length} local asset references.`);
+          '
+
+          echo "SITE_SIZE=$(du -sh _site | awk '{print $1}')" >> "$GITHUB_ENV"
+          echo "FILE_COUNT=$(find _site -type f | wc -l | tr -d ' ')" >> "$GITHUB_ENV"
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Write Build Summary
+        shell: bash
+        run: |
+          {
+            echo "## VELOUR Website Build Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Site | VELOUR — Feel Every Frequency |"
+            echo "| Output Folder | \`_site\` (from \`website/\`) |"
+            echo "| Files Packaged | ${FILE_COUNT} |"
+            echo "| Total Size | ${SITE_SIZE} |"
+            echo "| Pages URL | ${PAGES_BASE_URL} |"
+            echo "| Build Date | $(date -u '+%Y-%m-%d %H:%M:%S UTC') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url || 'Configured after enabling GitHub Pages' }}
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Production Site
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Write Deployment Summary
+        shell: bash
+        run: |
+          {
+            echo "### Deployment Complete"
+            echo ""
+            echo "VELOUR is live at: ${{ steps.deployment.outputs.page_url }}"
+          } >> "$GITHUB_STEP_SUMMARY"

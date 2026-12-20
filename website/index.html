@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>VELOUR — Feel Every Frequency</title>
+  <meta name="description" content="Discover VELOUR, a premium Android music player designed around beautiful visuals, powerful audio controls, intelligent music management, and a smooth listening experience.">
+  <meta name="theme-color" content="#07080B">
+  <meta name="color-scheme" content="dark">
+
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="VELOUR — Feel Every Frequency">
+  <meta property="og:description" content="Discover VELOUR, a premium Android music player designed around beautiful visuals, powerful audio controls, intelligent music management, and a smooth listening experience.">
+  <meta property="og:image" content="./assets/og-preview.png">
+  <meta property="og:site_name" content="VELOUR">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="VELOUR — Feel Every Frequency">
+  <meta name="twitter:description" content="A premium dark Android music player with Liquid Glass visuals, hardware equalizer, offline synced lyrics, and smooth finger-following navigation.">
+  <meta name="twitter:image" content="./assets/og-preview.png">
+
+  <!-- Icons & Manifest -->
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+
+  <!-- Preload Critical Self-Hosted Brand Fonts -->
+  <link rel="preload" href="./assets/fonts/fraunces.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="./assets/fonts/outfit.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Ambient Atmospheric Background -->
+  <div class="ambient-canvas" aria-hidden="true">
+    <span class="ambient-orb orb-one"></span>
+    <span class="ambient-orb orb-two"></span>
+    <span class="ambient-orb orb-three"></span>
+  </div>
+
+  <!-- Navigation Header -->
+  <header class="site-header" id="siteHeader">
+    <nav class="nav-shell" aria-label="Primary navigation">
+      <a href="#home" class="brand" aria-label="VELOUR Home">
+        <img src="./assets/icon-192.png" alt="" width="30" height="30" decoding="async">
+        <span>VELOUR</span>
+      </a>
+
+      <div class="nav-links" id="navLinks">
+        <a href="#home" class="active">Home</a>
+        <a href="#features">Features</a>
+        <a href="#experience">Experience</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#about">About</a>
+        <a href="#download">Download</a>
+      </div>
+
+      <div class="nav-actions">
+        <a href="#download" class="btn btn-primary btn-sm">Download APK</a>
+        <button class="menu-toggle" id="menuToggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobileNav">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Mobile Navigation Drawer -->
+  <nav class="mobile-nav glass" id="mobileNav" aria-label="Mobile navigation">
+    <a href="#home">Home</a>
+    <a href="#features">Features</a>
+    <a href="#experience">Experience</a>
+    <a href="#screenshots">Screenshots</a>
+    <a href="#about">About VELOUR</a>
+    <a href="#download" class="btn btn-primary">Download APK</a>
+  </nav>
+
+  <main id="main-content">
+    <!-- 1. HOME / HERO SECTION -->
+    <section class="hero" id="home" aria-labelledby="heroTitle">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="hero-badge">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span id="heroBadgeText">Android Music Player · v1.0.0</span>
+          </div>
+
+          <div class="hero-brand-row">
+            <img src="./assets/icon-192.png" alt="VELOUR logo" class="hero-logo" width="52" height="52">
+            <h1 class="hero-title" id="heroTitle">VELOUR</h1>
+          </div>
+
+          <p class="hero-tagline">Feel Every Frequency.</p>
+
+          <p class="hero-desc">
+            A calm, dark listening room for Android crafted with Liquid Glass surfaces, a native hardware equalizer, offline synced lyrics, automatic MediaStore library sync, and fluid finger-following navigation.
+          </p>
+
+          <div class="hero-ctas">
+            <a href="#download" class="btn btn-primary" id="heroDownloadBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12"></path>
+                <path d="M7 10l5 5 5-5"></path>
+                <path d="M5 20h14"></path>
+              </svg>
+              Download APK
+            </a>
+            <a href="#features" class="btn btn-glass">
+              Explore Features
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"></path>
+                <path d="M13 6l6 6-6 6"></path>
+              </svg>
+            </a>
+          </div>
+
+          <div class="hero-meta">
+            <div class="meta-item">
+              <span class="meta-value" id="metaVersion">v1.0.0</span>
+              <span class="meta-label">Latest Release</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-value">100% Offline</span>
+              <span class="meta-label">On-Device Library</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-value" id="metaAndroid">Android 7.0+</span>
+              <span class="meta-label">Kotlin · Compose</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual" data-parallax="0.06">
+          <div class="hero-halo" aria-hidden="true"></div>
+          <div class="hero-rings" aria-hidden="true"></div>
+
+          <div class="floating-chip chip-eq" aria-hidden="true">
+            <span class="chip-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="4" y1="8" x2="4" y2="16"></line>
+                <line x1="9" y1="5" x2="9" y2="19"></line>
+                <line x1="14" y1="9" x2="14" y2="15"></line>
+                <line x1="19" y1="4" x2="19" y2="20"></line>
+              </svg>
+            </span>
+            <span>
+              <span class="chip-title">Hardware EQ</span>
+              <span class="chip-sub">13 presets · Bass Boost</span>
+            </span>
+          </div>
+
+          <div class="phone-frame hero-phone">
+            <div class="phone-screen">
+              <picture>
+                <source srcset="./assets/screenshots/now-playing.webp" type="image/webp">
+                <img src="./assets/screenshots/now-playing.png" alt="VELOUR Now Playing screen showing ambient dark player, album art, thick amber progress bar, and playback controls" width="720" height="1600" fetchpriority="high">
+              </picture>
+            </div>
+          </div>
+
+          <div class="floating-chip chip-lyrics" aria-hidden="true">
+            <span class="chip-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18V5l12-2v13"></path>
+                <circle cx="6" cy="18" r="3"></circle>
+                <circle cx="18" cy="16" r="3"></circle>
+              </svg>
+            </span>
+            <span>
+              <span class="chip-title">Local Lyrics</span>
+              <span class="chip-sub">Synced .lrc · Tap to seek</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. FEATURES SECTION -->
+    <section class="section" id="features" aria-labelledby="featuresTitle">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Capabilities</span>
+          <h2 class="section-title" id="featuresTitle">Every detail tuned for <em>pure listening</em>.</h2>
+          <p class="section-lead">
+            Built natively with Kotlin, Jetpack Compose, and Material 3 to stay fast, responsive, and effortlessly smooth on every Android phone.
+          </p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card glass wide reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <polygon points="10 8.5 16 12 10 15.5 10 8.5"></polygon>
+              </svg>
+            </div>
+            <h3>Premium Music Player</h3>
+            <p>
+              Four curated player layouts (Immersive, Stacked, Edge, Compact), dynamic ambient artwork tinting, pitch-preserving playback speed (0.75×–2×), sleep timer, queue reordering, and foreground MediaStyle lock-screen controls.
+            </p>
+            <div class="feature-tags">
+              <span class="tag">Ambient Tinting</span>
+              <span class="tag">4 Player Styles</span>
+              <span class="tag">MediaSession</span>
+              <span class="tag">Sleep Timer</span>
+            </div>
+          </article>
+
+          <article class="feature-card glass reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <line x1="5" y1="7" x2="5" y2="17"></line>
+                <line x1="10" y1="4" x2="10" y2="20"></line>
+                <line x1="15" y1="9" x2="15" y2="15"></line>
+                <line x1="20" y1="6" x2="20" y2="18"></line>
+              </svg>
+            </div>
+            <h3>Professional Equalizer</h3>
+            <p>
+              Native Android AudioFX attached directly to your playback session with a live frequency response curve, 13 presets, custom preset CRUD, Bass Boost, Virtualizer, and Loudness Enhancer.
+            </p>
+          </article>
+
+          <article class="feature-card glass reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 6h16"></path>
+                <path d="M4 12h10"></path>
+                <path d="M4 18h14"></path>
+                <circle cx="19" cy="12" r="2"></circle>
+              </svg>
+            </div>
+            <h3>Offline Local Lyrics</h3>
+            <p>
+              Zero cloud required. Reads imported files, sidecar <code>.lrc</code>/<code>.txt</code>, common lyrics folders, and embedded ID3v2 USLT tags with full Unicode and Bengali support.
+            </p>
+          </article>
+
+          <article class="feature-card glass reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                <path d="M16 16h5v5"></path>
+              </svg>
+            </div>
+            <h3>Automatic Music Sync</h3>
+            <p>
+              MediaStore discovery with incremental API 30+ generation checks and debounced live change monitoring. Plays directly from storage while preserving favorites, playlists, and play counts.
+            </p>
+          </article>
+
+          <article class="feature-card glass reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              </svg>
+            </div>
+            <h3>Advanced File Management</h3>
+            <p>
+              Browse internal storage with search, sort, multi-select copy, move, rename, delete, folder creation, direct audio import, and downsampled disk thumbnail caching.
+            </p>
+          </article>
+
+          <article class="feature-card glass reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+                <path d="M3 10h18"></path>
+                <path d="M9 4v6"></path>
+              </svg>
+            </div>
+            <h3>Beautiful Music Library</h3>
+            <p>
+              Effortless switching across Songs, Albums, Artists, Folders, Favorites, and custom Playlists with list or card grid views and smart Continue Listening mixes.
+            </p>
+          </article>
+
+          <article class="feature-card glass wide reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="13" width="20" height="8" rx="4"></rect>
+                <circle cx="8" cy="17" r="2"></circle>
+                <path d="M7 7l3-3 3 3"></path>
+                <path d="M17 7l-3-3-3 3"></path>
+              </svg>
+            </div>
+            <h3>Finger-Following Glass Navigation</h3>
+            <p>
+              A tactile bottom dock that tracks your thumb synchronously with zero wasted allocations, velocity-aware spring snapping (Snappy, Smooth, Soft), subtle drag glow, optional haptics, and up to five customizable destinations.
+            </p>
+            <div class="feature-tags">
+              <span class="tag">Zero-Lag Drag</span>
+              <span class="tag">Spring Physics</span>
+              <span class="tag">Haptic Ticks</span>
+              <span class="tag">Custom Tabs</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. EXPERIENCE SHOWCASE -->
+    <section class="section" id="experience" aria-labelledby="experienceTitle">
+      <div class="container">
+        <div class="section-header centered reveal">
+          <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>The Experience</span>
+          <h2 class="section-title" id="experienceTitle">Designed to be <em>felt</em>, not just used.</h2>
+          <p class="section-lead">
+            Explore real views of VELOUR paired with interactive previews of the equalizer studio, synced lyrics, automatic library sync, and tactile glass navigation.
+          </p>
+        </div>
+
+        <div class="experience-stack">
+          <!-- Player & Library -->
+          <div class="showcase-row reveal">
+            <div class="showcase-copy">
+              <span class="eyebrow">Player &amp; Library</span>
+              <h3>A listening room that adapts to every cover.</h3>
+              <p>
+                VELOUR extracts subtle color palettes directly from your album artwork, wrapping the dark glass player and mini player in soft atmospheric light without hurting legibility.
+              </p>
+              <ul class="check-list">
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Switch effortlessly between full Songs list, Albums, Artists, Folders, and Playlists.
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Direct one-tap access to Speed, Equalizer, Lyrics, Sleep Timer, and Queue.
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Four mini player styles with optional progress line, gradient shimmer, and compact height.
+                </li>
+              </ul>
+            </div>
+
+            <div class="showcase-media">
+              <div class="dual-phones">
+                <div class="phone-frame phone-back">
+                  <div class="phone-screen">
+                    <picture>
+                      <source srcset="./assets/screenshots/library.webp" type="image/webp">
+                      <img src="./assets/screenshots/library.png" alt="VELOUR Songs library listing tracks with album art thumbnails, durations, mini player, and glass dock" width="720" height="1600" loading="lazy">
+                    </picture>
+                  </div>
+                </div>
+                <div class="phone-frame phone-front">
+                  <div class="phone-screen">
+                    <picture>
+                      <source srcset="./assets/screenshots/now-playing.webp" type="image/webp">
+                      <img src="./assets/screenshots/now-playing.png" alt="VELOUR full-screen Now Playing interface with album artwork and ambient brass glow" width="720" height="1600" loading="lazy">
+                    </picture>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Equalizer -->
+          <div class="showcase-row reverse reveal">
+            <div class="showcase-copy">
+              <span class="eyebrow">Sound Studio</span>
+              <h3>Sculpt your frequencies in real time.</h3>
+              <p>
+                Directly powered by Android’s native hardware audio effects session. Every preset smoothly interpolates across your device’s exact band frequencies—whether 5-band, 7-band, or 10-band.
+              </p>
+              <ul class="check-list">
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  13 crafted presets from Flat and Acoustic to Deep Bass and Vocal clarity.
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Save, rename, and delete your own custom EQ profiles with automatic persistence.
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Integrated Bass Boost, Virtualizer, and Loudness Enhancer with safe device checks.
+                </li>
+              </ul>
+              <span class="demo-badge">Interactive illustrative preview — try dragging bands or picking a preset</span>
+            </div>
+
+            <div class="showcase-media">
+              <div class="interactive-panel glass" id="eqDemo">
+                <div class="panel-head">
+                  <span class="panel-title">Frequency response</span>
+                  <span class="panel-status" id="eqActivePresetLabel">Bass Boost</span>
+                </div>
+                <div class="eq-curve-box">
+                  <svg viewBox="0 0 420 112" class="eq-curve-svg" id="eqCurveSvg" aria-label="Interactive equalizer frequency response curve">
+                    <defs>
+                      <linearGradient id="eqFillGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#E4A85B" stop-opacity="0.34"/>
+                        <stop offset="100%" stop-color="#E4A85B" stop-opacity="0"/>
+                      </linearGradient>
+                    </defs>
+                    <line x1="0" y1="22" x2="420" y2="22" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+                    <line x1="0" y1="56" x2="420" y2="56" stroke="rgba(255,255,255,0.16)" stroke-width="1" stroke-dasharray="3 4"/>
+                    <line x1="0" y1="90" x2="420" y2="90" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+                    <path id="eqFillPath" fill="url(#eqFillGrad)" d=""/>
+                    <path id="eqLinePath" fill="none" stroke="#E4A85B" stroke-width="3" stroke-linecap="round" d=""/>
+                    <g id="eqPoints"></g>
+                  </svg>
+                </div>
+
+                <div class="eq-sliders" id="eqSliders" role="group" aria-label="Equalizer frequency band controls"></div>
+                <div class="eq-presets" id="eqPresets" role="group" aria-label="Equalizer presets"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Synced Lyrics -->
+          <div class="showcase-row reveal">
+            <div class="showcase-copy">
+              <span class="eyebrow">Local Lyrics</span>
+              <h3>Time-synced words, completely offline.</h3>
+              <p>
+                VELOUR checks manually linked files, sidecar <code>.lrc</code> files sitting beside your song, common local lyrics folders, and embedded ID3v2 tags—no internet connection needed.
+              </p>
+              <ul class="check-list">
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Instant binary-search active-line highlighting with smooth auto-scroll.
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Tap any line to seek playback directly to that timestamp.
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Adjustable font size (14–28 sp) and Glow, Bold, or Accent highlight modes.
+                </li>
+              </ul>
+              <span class="demo-badge">Interactive illustrative preview — tap any line or press play</span>
+            </div>
+
+            <div class="showcase-media">
+              <div class="lyrics-card glass" id="lyricsDemo">
+                <div class="panel-head">
+                  <span class="panel-title">Synced Lyrics · Preview</span>
+                  <span class="panel-status">Sidecar .lrc</span>
+                </div>
+                <div class="lyrics-lines" id="lyricsLines"></div>
+                <div class="lyrics-controls">
+                  <button type="button" class="play-toggle" id="lyricsPlayBtn" aria-label="Play or pause lyrics preview">
+                    <svg viewBox="0 0 24 24" fill="currentColor" id="lyricsPlayIcon" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                    <span id="lyricsPlayText">Play</span>
+                  </button>
+                  <div class="lyrics-progress" aria-hidden="true">
+                    <div class="lyrics-progress-bar" id="lyricsProgressBar"></div>
+                  </div>
+                  <span class="panel-status" id="lyricsClock">0:00</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Automatic Music Sync + File Management -->
+          <div class="showcase-row reverse reveal">
+            <div class="showcase-copy">
+              <span class="eyebrow">Sync &amp; Storage</span>
+              <h3>Always up to date. Zero wasted copies.</h3>
+              <p>
+                New downloads and renamed tracks appear automatically without importing songs one by one. And when you want full control, the built-in file manager puts every folder at your fingertips.
+              </p>
+              <ul class="check-list">
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Incremental MediaStore sync with debounced ContentObserver monitoring.
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Preserves favorites, playlists, play counts, and playback positions across renames.
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Direct playback from source paths and disk-cached embedded art thumbnails.
+                </li>
+              </ul>
+              <span class="demo-badge">Interactive illustrative sync status</span>
+            </div>
+
+            <div class="showcase-media">
+              <div class="sync-demo glass">
+                <div class="panel-head">
+                  <span class="panel-title">Library Sync Engine</span>
+                  <span class="panel-status" id="syncDemoState">Idle · Ready</span>
+                </div>
+                <div class="sync-stats">
+                  <div class="sync-stat"><strong id="syncFound">248</strong><span>Found</span></div>
+                  <div class="sync-stat"><strong id="syncAdded">+4</strong><span>Added</span></div>
+                  <div class="sync-stat"><strong id="syncUpdated">2</strong><span>Updated</span></div>
+                  <div class="sync-stat"><strong id="syncMissing">0</strong><span>Missing</span></div>
+                </div>
+                <div class="sync-folders">
+                  <span class="folder-chip">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                    Music
+                  </span>
+                  <span class="folder-chip">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                    Download
+                  </span>
+                  <span class="folder-chip">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                    Documents
+                  </span>
+                  <span class="folder-chip">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                    Audio
+                  </span>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="syncDemoBtn">Run Sample Sync</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Finger-Following Dock -->
+          <div class="showcase-row reveal">
+            <div class="showcase-copy">
+              <span class="eyebrow">Fluid Navigation</span>
+              <h3>A glass dock that follows your finger.</h3>
+              <p>
+                Slide horizontally across the dock to glide smoothly between destinations. Built with synchronous drag tracking and velocity-sensitive springs so every gesture feels immediate and tactile.
+              </p>
+              <ul class="check-list">
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Choose up to 5 tabs from Home, Songs, Albums, Artists, Folders, Files, Playlists, Favorites, and Search.
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Tune spring feel (Snappy, Smooth, Soft), drag glow, labels, and haptic ticks.
+                </li>
+              </ul>
+              <span class="demo-badge">Interactive illustrative preview — drag across the glass dock</span>
+            </div>
+
+            <div class="showcase-media">
+              <div class="dock-demo-wrap glass">
+                <div class="dock-screen-preview">
+                  <span class="kicker" id="dockPreviewKicker">Destination · 1 / 5</span>
+                  <h4 id="dockPreviewTitle">Home</h4>
+                  <p id="dockPreviewDesc">Continue listening, recently played, and curated shelves.</p>
+                </div>
+
+                <div class="interactive-dock" id="interactiveDock" role="tablist" aria-label="Interactive navigation dock preview">
+                  <span class="dock-indicator" id="dockIndicator" aria-hidden="true"></span>
+                  <button type="button" class="dock-item active" role="tab" aria-selected="true" data-index="0">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
+                    <span>Home</span>
+                  </button>
+                  <button type="button" class="dock-item" role="tab" aria-selected="false" data-index="1">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+                    <span>Songs</span>
+                  </button>
+                  <button type="button" class="dock-item" role="tab" aria-selected="false" data-index="2">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="3"></circle></svg>
+                    <span>Albums</span>
+                  </button>
+                  <button type="button" class="dock-item" role="tab" aria-selected="false" data-index="3">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                    <span>Files</span>
+                  </button>
+                  <button type="button" class="dock-item" role="tab" aria-selected="false" data-index="4">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    <span>Search</span>
+                  </button>
+                </div>
+                <p class="dock-hint">Press and drag horizontally across the dock, or tap any tab.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. REAL APP SCREENSHOTS GALLERY -->
+    <section class="section" id="screenshots" aria-labelledby="screenshotsTitle">
+      <div class="container">
+        <div class="section-header centered reveal">
+          <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Real Captures</span>
+          <h2 class="section-title" id="screenshotsTitle">Inside <em>VELOUR</em> on Android.</h2>
+          <p class="section-lead">
+            Authentic screenshots captured straight from the running Android app. Tap any screen to inspect it up close.
+          </p>
+        </div>
+
+        <div class="screenshots-track">
+          <article class="shot-card glass reveal">
+            <button type="button" class="shot-button" data-shot="./assets/screenshots/now-playing.webp" data-caption="Now Playing — Ambient dark player with thick progress bar, speed, EQ, lyrics, and sleep controls">
+              <picture>
+                <source srcset="./assets/screenshots/now-playing.webp" type="image/webp">
+                <img src="./assets/screenshots/now-playing.png" alt="Real screenshot of VELOUR Now Playing screen" width="720" height="1600" loading="lazy">
+              </picture>
+            </button>
+            <div class="shot-caption">
+              <h3>Now Playing</h3>
+              <p>Ambient artwork tinting with instant EQ, Lyrics, Speed, and Sleep controls.</p>
+            </div>
+          </article>
+
+          <article class="shot-card glass reveal">
+            <button type="button" class="shot-button" data-shot="./assets/screenshots/equalizer.webp" data-caption="Equalizer Sound Studio — 5-band hardware EQ active with live frequency response curve and 13 presets">
+              <picture>
+                <source srcset="./assets/screenshots/equalizer.webp" type="image/webp">
+                <img src="./assets/screenshots/equalizer.png" alt="Real screenshot of VELOUR Equalizer screen" width="720" height="1600" loading="lazy">
+              </picture>
+            </button>
+            <div class="shot-caption">
+              <h3>Equalizer Studio</h3>
+              <p>Hardware-backed bands, live curve, 13 presets, and custom profile saving.</p>
+            </div>
+          </article>
+
+          <article class="shot-card glass reveal">
+            <button type="button" class="shot-button" data-shot="./assets/screenshots/library.webp" data-caption="Songs Library — Fast scrolling local track list with circular artwork, mini player, and glass dock">
+              <picture>
+                <source srcset="./assets/screenshots/library.webp" type="image/webp">
+                <img src="./assets/screenshots/library.png" alt="Real screenshot of VELOUR Songs Library screen" width="720" height="1600" loading="lazy">
+              </picture>
+            </button>
+            <div class="shot-caption">
+              <h3>Songs Library</h3>
+              <p>Clean high-contrast browsing with persistent glass mini player and dock.</p>
+            </div>
+          </article>
+
+          <article class="shot-card glass reveal">
+            <button type="button" class="shot-button" data-shot="./assets/screenshots/settings.webp" data-caption="Settings Hub — Appearance, Music sync, Equalizer, Lyrics, Permissions, Storage, Home, Player, and Mini player">
+              <picture>
+                <source srcset="./assets/screenshots/settings.webp" type="image/webp">
+                <img src="./assets/screenshots/settings.png" alt="Real screenshot of VELOUR Settings screen" width="720" height="1600" loading="lazy">
+              </picture>
+            </button>
+            <div class="shot-caption">
+              <h3>Settings Hub</h3>
+              <p>Every surface, effect, permission, and audio control cleanly organized.</p>
+            </div>
+          </article>
+
+          <article class="shot-card glass reveal">
+            <button type="button" class="shot-button" data-shot="./assets/screenshots/storage.webp" data-caption="Storage & Files — Built-in file browser shortcut, Scan Music, thumbnails, hidden files, and cache controls">
+              <picture>
+                <source srcset="./assets/screenshots/storage.webp" type="image/webp">
+                <img src="./assets/screenshots/storage.png" alt="Real screenshot of VELOUR Storage and files settings" width="720" height="1600" loading="lazy">
+              </picture>
+            </button>
+            <div class="shot-caption">
+              <h3>Storage &amp; Files</h3>
+              <p>Launch the file browser, scan folders, and manage thumbnail caching.</p>
+            </div>
+          </article>
+
+          <article class="shot-card glass reveal">
+            <button type="button" class="shot-button" data-shot="./assets/screenshots/navigation.webp" data-caption="Navigation Controls — Customize up to five dock destinations, ordering, labels, drag physics, and haptics">
+              <picture>
+                <source srcset="./assets/screenshots/navigation.webp" type="image/webp">
+                <img src="./assets/screenshots/navigation.png" alt="Real screenshot of VELOUR Navigation customization screen" width="720" height="1600" loading="lazy">
+              </picture>
+            </button>
+            <div class="shot-caption">
+              <h3>Navigation</h3>
+              <p>Toggle and reorder destinations with spring feel and haptic preferences.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. ABOUT VELOUR -->
+    <section class="section" id="about" aria-labelledby="aboutTitle">
+      <div class="container about-grid">
+        <div class="reveal">
+          <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>About VELOUR</span>
+          <h2 class="section-title" id="aboutTitle">Built for people who still <em>own</em> their music.</h2>
+          <p class="section-lead" style="margin-bottom: 18px;">
+            VELOUR was created as a quiet sanctuary away from noisy feeds, ads, and mandatory subscriptions. Your songs, embedded artwork, lyrics, and playlists stay right on your device—elevated with Liquid Glass craft and real Android audio engineering.
+          </p>
+          <p class="section-lead">
+            Written entirely in Kotlin and Jetpack Compose with Material 3, VELOUR keeps its footprint light and animations GPU-friendly so it glides smoothly even on modest hardware.
+          </p>
+        </div>
+
+        <div class="about-pillars reveal">
+          <div class="pillar-card glass">
+            <span class="pillar-num">01</span>
+            <h3>Private by Default</h3>
+            <p>No accounts, no tracking, no uploads. Your music library never leaves your phone.</p>
+          </div>
+          <div class="pillar-card glass">
+            <span class="pillar-num">02</span>
+            <h3>Native Audio DSP</h3>
+            <p>Real Android Equalizer, Bass Boost, Virtualizer, and Loudness attached to playback.</p>
+          </div>
+          <div class="pillar-card glass">
+            <span class="pillar-num">03</span>
+            <h3>Extreme Fluidity</h3>
+            <p>Zero-allocation drag gestures, LRU caches, and optional reduced-motion controls.</p>
+          </div>
+          <div class="pillar-card glass">
+            <span class="pillar-num">04</span>
+            <h3>Deeply Yours</h3>
+            <p>Tailor accents, corner radii, player layouts, dock tabs, springs, and lyrics style.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. DOWNLOAD SECTION -->
+    <section class="section" id="download" aria-labelledby="downloadTitle">
+      <div class="container">
+        <div class="download-panel glass reveal">
+          <div class="download-grid">
+            <div>
+              <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Get VELOUR</span>
+              <h2 class="section-title" id="downloadTitle">Download for <em>Android</em>.</h2>
+              <p class="section-lead">
+                Install the latest build directly via GitHub Releases or download an automated APK artifact straight from GitHub Actions.
+              </p>
+
+              <div class="spec-row">
+                <div class="spec-card">
+                  <span>Latest Version</span>
+                  <strong id="dlVersion">v1.0.0</strong>
+                </div>
+                <div class="spec-card">
+                  <span>APK File Size</span>
+                  <strong id="dlSize">12 MB (Release) · 17 MB (Debug)</strong>
+                </div>
+                <div class="spec-card">
+                  <span>Compatibility</span>
+                  <strong id="dlCompat">Android 7.0+ (API 24)</strong>
+                </div>
+                <div class="spec-card">
+                  <span>Package ID</span>
+                  <strong id="dlPackage" style="font-family: var(--font-mono); font-size: 0.78rem;">com.aistudio.velour.mpvqkt</strong>
+                </div>
+              </div>
+
+              <div class="download-actions">
+                <a href="https://github.com/exexevil/lotus-acre-able-dream/releases" target="_blank" rel="noopener noreferrer" class="btn btn-primary" id="primaryDownloadBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v12"></path>
+                    <path d="M7 10l5 5 5-5"></path>
+                    <path d="M5 20h14"></path>
+                  </svg>
+                  <span id="primaryDownloadLabel">Open GitHub Releases</span>
+                </a>
+                <a href="https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml" target="_blank" rel="noopener noreferrer" class="btn btn-glass" id="actionsDownloadBtn">
+                  GitHub Actions APKs
+                </a>
+                <a href="https://github.com/exexevil/lotus-acre-able-dream" target="_blank" rel="noopener noreferrer" class="btn btn-glass" id="repoLinkBtn">
+                  View Repository
+                </a>
+              </div>
+
+              <p class="release-note" id="releaseNote">
+                No fake download links — when a release APK URL is configured in <code>website/config.js</code>, this button switches automatically to direct APK download. Until then, grab the latest signed build from <a href="https://github.com/exexevil/lotus-acre-able-dream/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> or <a href="https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml" target="_blank" rel="noopener noreferrer">GitHub Actions</a>.
+              </p>
+            </div>
+
+            <div class="download-aside">
+              <div class="sub-panel">
+                <h3>Installation Instructions</h3>
+                <ol class="install-steps">
+                  <li>Download the latest <code>.apk</code> from GitHub Releases or Actions artifacts.</li>
+                  <li>Open the downloaded file on your Android device (Android 7.0 or newer).</li>
+                  <li>Allow <em>Install unknown apps</em> for your browser or file manager if prompted.</li>
+                  <li>Launch VELOUR and grant Audio &amp; Notification permissions for automatic sync and lock-screen controls.</li>
+                </ol>
+              </div>
+
+              <div class="sub-panel">
+                <h3>Version History</h3>
+                <div id="changelogList"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 7. FOOTER -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="#home" class="brand">
+            <img src="./assets/icon-192.png" alt="" width="30" height="30" loading="lazy">
+            <span>VELOUR</span>
+          </a>
+          <p>Feel Every Frequency. A refined local music experience crafted natively for Android.</p>
+        </div>
+
+        <div class="footer-links">
+          <div class="footer-col">
+            <h4>Explore</h4>
+            <ul>
+              <li><a href="#home">Home</a></li>
+              <li><a href="#features">Features</a></li>
+              <li><a href="#experience">Experience</a></li>
+              <li><a href="#screenshots">Screenshots</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h4>Product</h4>
+            <ul>
+              <li><a href="#about">About VELOUR</a></li>
+              <li><a href="#download">Download APK</a></li>
+              <li><a href="https://github.com/exexevil/lotus-acre-able-dream/releases" target="_blank" rel="noopener noreferrer" id="footerReleasesLink">Releases</a></li>
+              <li><a href="https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml" target="_blank" rel="noopener noreferrer" id="footerActionsLink">Build Workflow</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© <span id="currentYear">2026</span> VELOUR. Local Android music player.</span>
+        <span>Hosted via GitHub Pages · Built for speed &amp; clarity.</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Screenshot Lightbox Modal -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <div class="lightbox-inner">
+      <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close screenshot preview">&times;</button>
+      <img src="" alt="" class="lightbox-img" id="lightboxImg">
+      <p class="lightbox-caption" id="lightboxCaption"></p>
+    </div>
+  </div>
+
+  <script src="./config.js"></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>
