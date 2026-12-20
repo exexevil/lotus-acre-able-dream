@@ -1,5 +1,28 @@
-node_modules/
+# Project & environment files
 .project_id
 .github_repo
 .env
 .env.*
+local.properties
+
+# Gradle & Android build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+.build-outputs/
+*.hprof
+captures/
+
+# IDE metadata
+.idea/
+*.iml
+.DS_Store
+
+# Ensure required build & signing files are always tracked
+!gradlew
+!gradlew.bat
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+!debug.keystore
+!debug.keystore.base64

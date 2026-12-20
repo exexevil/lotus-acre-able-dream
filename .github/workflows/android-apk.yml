@@ -1,0 +1,300 @@
+name: Android APK Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      build_variant:
+        description: "Android build variant to compile"
+        required: true
+        type: choice
+        default: debug
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_NAME: "Velour"
+  JAVA_VERSION: "21"
+  COMPILE_SDK: "36"
+  BUILD_TOOLS_VERSION: "36.0.0"
+
+jobs:
+  build-apk:
+    name: Build Android APK (${{ inputs.build_variant || 'debug' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Initializing Build Environment
+        id: init
+        shell: bash
+        run: |
+          set -euo pipefail
+          VARIANT="${{ inputs.build_variant || 'debug' }}"
+          BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          echo "variant=${VARIANT}" >> "$GITHUB_OUTPUT"
+          echo "build_date=${BUILD_DATE}" >> "$GITHUB_OUTPUT"
+          echo "ARTIFACT_NAME=${APP_NAME}-${VARIANT}-apk" >> "$GITHUB_ENV"
+          echo "BUILD_VARIANT=${VARIANT}" >> "$GITHUB_ENV"
+          echo "BUILD_DATE=${BUILD_DATE}" >> "$GITHUB_ENV"
+          echo "Initializing ${APP_NAME} Android APK build (variant: ${VARIANT}) at ${BUILD_DATE}"
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Detecting Project Configuration
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Inspecting project layout and build configuration..."
+
+          for required in settings.gradle.kts build.gradle.kts app/build.gradle.kts app/src/main/AndroidManifest.xml gradlew gradle/wrapper/gradle-wrapper.properties; do
+            if [ ! -f "$required" ]; then
+              echo "::error::Missing required Android project file: $required"
+              exit 1
+            fi
+          done
+
+          APP_ID=$(sed -nE 's/.*applicationId[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | sed -n '1p' || true)
+          VERSION_NAME=$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | sed -n '1p' || true)
+          VERSION_CODE=$(sed -nE 's/.*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | sed -n '1p' || true)
+          GRADLE_DIST=$(sed -nE 's/^distributionUrl=(.*)/\1/p' gradle/wrapper/gradle-wrapper.properties | sed 's/\\:/:/g' | sed -n '1p' || true)
+
+          echo "Detected App: ${APP_NAME}"
+          echo "Application ID: ${APP_ID:-unknown}"
+          echo "Version: ${VERSION_NAME:-unknown} (code ${VERSION_CODE:-unknown})"
+          echo "Gradle Distribution: ${GRADLE_DIST:-unknown}"
+          echo "Target Variant: ${BUILD_VARIANT}"
+
+          echo "app_id=${APP_ID:-com.aistudio.velour.mpvqkt}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME:-1.0}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE:-1}" >> "$GITHUB_OUTPUT"
+
+      - name: Setting Up Build Dependencies
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Preparing Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-${{ env.COMPILE_SDK }} build-tools;${{ env.BUILD_TOOLS_VERSION }}"
+
+      - name: Configuring Build Environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+
+          # Ensure Android SDK licenses are accepted on the runner
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
+          # Confirm debug.keystore exists for the Gradle signing config
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              echo "Restoring debug.keystore from debug.keystore.base64..."
+              base64 --decode debug.keystore.base64 > debug.keystore
+            else
+              echo "Generating fallback debug.keystore with keytool..."
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+          # Verify Gradle wrapper JAR integrity
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "::error::gradle/wrapper/gradle-wrapper.jar is missing."
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          java -version
+
+      - name: Caching Gradle Dependencies
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+          cache-read-only: false
+
+      - name: Validating Project
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --version
+          ./gradlew --no-daemon :app:tasks --group=build --quiet
+
+          if [ ! -f app/src/main/res/values/strings.xml ]; then
+            echo "::error::Missing app/src/main/res/values/strings.xml"
+            exit 1
+          fi
+
+          echo "Project validation passed."
+
+      - name: Compiling Application
+        shell: bash
+        run: |
+          set -euo pipefail
+          CAP_VARIANT="$(tr '[:lower:]' '[:upper:]' <<< "${BUILD_VARIANT:0:1}")${BUILD_VARIANT:1}"
+          echo "Compiling Kotlin and Compose sources for variant: ${CAP_VARIANT}..."
+          ./gradlew --no-daemon --stacktrace ":app:compile${CAP_VARIANT}Kotlin"
+
+      - name: Generating Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          CAP_VARIANT="$(tr '[:lower:]' '[:upper:]' <<< "${BUILD_VARIANT:0:1}")${BUILD_VARIANT:1}"
+          echo "Packaging signed Android APK (:app:assemble${CAP_VARIANT})..."
+          ./gradlew --no-daemon --stacktrace ":app:assemble${CAP_VARIANT}"
+
+      - name: Verifying APK Output
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_DIR="app/build/outputs/apk/${BUILD_VARIANT}"
+          APK_PATH="$(find "$APK_DIR" -maxdepth 1 -name '*.apk' | head -n 1 || true)"
+
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "::error::No APK file found in ${APK_DIR}."
+            ls -la "$APK_DIR" || true
+            exit 1
+          fi
+
+          APK_FILENAME="$(basename "$APK_PATH")"
+          APK_SIZE_BYTES="$(stat -c%s "$APK_PATH")"
+          APK_SIZE_HUMAN="$(du -h "$APK_PATH" | cut -f1)"
+
+          # Ensure APK is not empty or a tiny error page
+          if [ "$APK_SIZE_BYTES" -lt 102400 ]; then
+            echo "::error::APK file is unexpectedly small (${APK_SIZE_BYTES} bytes). It may not be a valid Android package."
+            exit 1
+          fi
+
+          # Verify ZIP magic bytes (504b0304) so HTML or corrupt files are rejected
+          MAGIC="$(head -c 4 "$APK_PATH" | od -An -tx1 | tr -d ' \n')"
+          if [ "$MAGIC" != "504b0304" ]; then
+            echo "::error::Invalid APK header bytes (${MAGIC}). Expected ZIP archive signature 504b0304."
+            exit 1
+          fi
+
+          # Verify ZIP archive integrity
+          unzip -t "$APK_PATH" >/dev/null
+
+          # Verify essential Android package contents (buffer output to avoid SIGPIPE with pipefail)
+          APK_CONTENTS="$(unzip -l "$APK_PATH")"
+          for entry in AndroidManifest.xml classes.dex resources.arsc; do
+            if ! grep -Fq "$entry" <<< "$APK_CONTENTS"; then
+              echo "::error::APK is missing required internal entry: $entry"
+              exit 1
+            fi
+          done
+
+          # Verify cryptographic APK signature using build-tools apksigner
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT_DIR="${SDK_ROOT}/build-tools/${BUILD_TOOLS_VERSION}"
+          if [ ! -x "${BT_DIR}/apksigner" ]; then
+            BT_DIR="$(find "${SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          fi
+          "${BT_DIR}/apksigner" verify --verbose "$APK_PATH"
+
+          # Inspect package metadata with aapt2
+          BADGING_FULL="$("${BT_DIR}/aapt2" dump badging "$APK_PATH")"
+          echo "$BADGING_FULL" | sed -n '1,10p'
+          PKG_INFO="$(grep '^package:' <<< "$BADGING_FULL" | sed -n '1p' || true)"
+
+          # Generate SHA-256 checksum alongside the APK
+          SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          echo "${SHA256}  ${APK_FILENAME}" > "${APK_DIR}/${APK_FILENAME}.sha256"
+
+          echo "apk_path=${APK_PATH}" >> "$GITHUB_OUTPUT"
+          echo "apk_filename=${APK_FILENAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_size_bytes=${APK_SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "apk_size_human=${APK_SIZE_HUMAN}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "apk_pkg_info=${PKG_INFO}" >> "$GITHUB_OUTPUT"
+          echo "apk_dir=${APK_DIR}" >> "$GITHUB_OUTPUT"
+
+          echo "Verified installable APK: ${APK_FILENAME} (${APK_SIZE_HUMAN}, SHA-256: ${SHA256})"
+
+      - name: Uploading APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: |
+            ${{ steps.verify.outputs.apk_path }}
+            ${{ steps.verify.outputs.apk_dir }}/output-metadata.json
+            ${{ steps.verify.outputs.apk_path }}.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build Completed Successfully
+        if: success()
+        shell: bash
+        run: |
+          {
+            echo "## ${APP_NAME} — Android APK Build Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| **Application Name** | ${APP_NAME} |"
+            echo "| **Application ID** | \`${{ steps.detect.outputs.app_id }}\` |"
+            echo "| **Version** | \`${{ steps.detect.outputs.version_name }}\` (code \`${{ steps.detect.outputs.version_code }}\`) |"
+            echo "| **Build Date** | ${BUILD_DATE} |"
+            echo "| **Build Variant** | \`${BUILD_VARIANT}\` |"
+            echo "| **Build Status** | **Success** |"
+            echo "| **APK Filename** | \`${{ steps.verify.outputs.apk_filename }}\` |"
+            echo "| **APK File Size** | ${{ steps.verify.outputs.apk_size_human }} (${{ steps.verify.outputs.apk_size_bytes }} bytes) |"
+            echo "| **SHA-256** | \`${{ steps.verify.outputs.apk_sha256 }}\` |"
+            echo "| **Artifact Name** | \`${ARTIFACT_NAME}\` (retained 14 days) |"
+            echo ""
+            echo "### Build Information"
+            echo "- **Toolchain**: JDK ${JAVA_VERSION} (Temurin), Gradle 9.3.1, AGP 9.1.1, Kotlin Compose Plugin 2.4.21"
+            echo "- **Android SDK**: \`compileSdk ${COMPILE_SDK}\`, \`targetSdk ${COMPILE_SDK}\`, \`minSdk 24\`, Build-Tools \`${BUILD_TOOLS_VERSION}\`"
+            echo "- **Package Details**: \`${{ steps.verify.outputs.apk_pkg_info }}\`"
+            echo "- **Integrity Checks**: ZIP magic bytes, archive integrity, manifest/DEX/resources, and \`apksigner\` signature verified."
+            echo ""
+            echo "### Download & Install Instructions"
+            echo "1. Open this workflow run in the **Actions** tab of your GitHub repository."
+            echo "2. Scroll to the **Artifacts** section at the bottom of the page."
+            echo "3. Click **\`${ARTIFACT_NAME}\`** to download the ZIP archive."
+            echo "4. Extract **\`${{ steps.verify.outputs.apk_filename }}\`** from the downloaded ZIP."
+            echo "5. Transfer it to an Android device (Android 7.0 / API 24+) and tap to install (enable *Install unknown apps* if prompted)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Build completed successfully! APK ready in artifact: ${ARTIFACT_NAME}"
+
+      - name: Publishing Failure Summary
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "## ${APP_NAME} — Android APK Build Failed"
+            echo ""
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| **Application Name** | ${APP_NAME} |"
+            echo "| **Build Date** | ${BUILD_DATE:-$(date -u '+%Y-%m-%d %H:%M:%S UTC')} |"
+            echo "| **Build Variant** | \`${BUILD_VARIANT:-debug}\` |"
+            echo "| **Build Status** | **Failed** |"
+            echo ""
+            echo "Check the failed step logs above for the root cause and fix before re-running this workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
