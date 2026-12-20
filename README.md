@@ -2,85 +2,120 @@
 
   <img src="./website/assets/og-preview.png" alt="VELOUR — Feel Every Frequency" width="100%" />
 
-  # VELOUR · 𝚆𝚑𝚒𝚜𝚙𝚎𝚛
+  <br />
 
-  **Feel Every Frequency.**
+  # VELOUR <sup>·</sup> Whisper
 
-  An offline-first Android music player and personal listening space, built with Kotlin, Jetpack Compose and Material 3.
+  **A quieter kind of listening.**
 
-  <p>
-    <a href="https://exexevil.github.io/lotus-acre-able-dream/"><strong>Official Website</strong></a>
-    · <a href="https://github.com/exexevil/lotus-acre-able-dream/releases"><strong>Releases</strong></a>
-    · <a href="https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml"><strong>Build APK</strong></a>
-    · <a href="https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/deploy.yml"><strong>Website Deployment</strong></a>
-  </p>
+  An offline-first Android music player built around your local library, immersive playback and thoughtful controls.
 
-  ![Android APK workflow](https://img.shields.io/github/actions/workflow/status/exexevil/lotus-acre-able-dream/android-apk.yml?branch=main&style=flat-square&label=Android%20APK)
-  ![Website deployment](https://img.shields.io/github/actions/workflow/status/exexevil/lotus-acre-able-dream/deploy.yml?branch=main&style=flat-square&label=Website)
-  ![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B-9CBA90?style=flat-square&logo=android&logoColor=white)
-  ![Language](https://img.shields.io/badge/Language-Kotlin-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
-  ![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)
+  <br />
+
+  [**Explore the website ↗**](https://exexevil.github.io/lotus-acre-able-dream/) &nbsp;·&nbsp;
+  [Download & releases](https://github.com/exexevil/lotus-acre-able-dream/releases) &nbsp;·&nbsp;
+  [Build APK](https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml)
+
+  <br />
+
+  ![Android build](https://img.shields.io/github/actions/workflow/status/exexevil/lotus-acre-able-dream/android-apk.yml?branch=main&style=for-the-badge&label=ANDROID%20BUILD)
+  ![Website](https://img.shields.io/github/actions/workflow/status/exexevil/lotus-acre-able-dream/deploy.yml?branch=main&style=for-the-badge&label=WEBSITE)
+  ![Android](https://img.shields.io/badge/ANDROID-7.0%2B-9DBB91?style=for-the-badge&logo=android&logoColor=white)
+  ![Kotlin](https://img.shields.io/badge/KOTLIN-2.x-8B72D8?style=for-the-badge&logo=kotlin&logoColor=white)
+  ![Jetpack Compose](https://img.shields.io/badge/BUILT%20WITH-JETPACK%20COMPOSE-5278C8?style=for-the-badge&logo=jetpackcompose&logoColor=white)
 
 </div>
 
 ---
 
-## About
+## The listening experience
 
-VELOUR is a local-first music player designed to make an on-device music collection feel organised, immersive and personal. The Android launcher label is **𝚆𝚑𝚒𝚜𝚙𝚎𝚛**. Music discovery, playback and lyrics are designed around files stored on the device; an online streaming account is not required for the core listening experience.
+VELOUR is a local-first music player for Android. The app is labelled **Whisper** on the device. It is designed to make music stored on your phone feel organised, personal and immersive—without requiring a streaming account for its core playback experience.
 
-The project combines a dark visual identity, glass-inspired controls, flexible player layouts and practical library tools.
+Its visual direction pairs a deep, understated interface with artwork-led colour, glass-inspired surfaces and responsive motion. The goal is simple: keep the interface out of the way and keep the music close.
 
-## Highlights
+## Explore the features
 
-| Area | Included capabilities |
-|---|---|
-| Music library | MediaStore discovery, automatic library sync, incremental updates, playlists, favourites and play history |
-| Audio playback | Background playback service, MediaSession, notification and lock-screen controls, queue, repeat and shuffle |
-| Audio effects | System-integrated Equalizer, Bass Boost, Virtualizer and Loudness Enhancer, with built-in and custom presets |
-| Lyrics | Local .lrc and .txt files, embedded lyrics, Unicode and Bengali text support, synced line display and tap-to-seek |
-| Player experience | Multiple full-screen and mini-player layouts, artwork-led ambient backgrounds, playback speed and sleep timer |
-| Navigation | Finger-following dock interaction, spring-based movement, optional haptics and appearance settings |
-| File browser | Folder browsing, search, sorting, multi-select, copy, move, rename, delete and thumbnail caching |
-| Customisation | Player appearance, backgrounds, navigation and mini-player settings |
+<table>
+<tr>
+<td width="50%" valign="top">
 
-Feature availability can vary with Android version, device audio-effect support and granted storage permissions.
+### Your music library
+Discover audio stored on your device, keep the library in sync, and organise listening with playlists, favourites, history and queue management.
 
-## Screenshots
+### Immersive player
+Explore multiple full-screen player layouts and mini-player styles, artwork-focused presentation, ambient backgrounds, playback speed and a sleep timer.
+
+### Local lyrics
+Read supported local lyric files and embedded lyrics, with synced line presentation and tap-to-seek support. Unicode text, including Bengali, is supported by the lyrics parser.
+
+</td>
+<td width="50%" valign="top">
+
+### Audio controls
+Use the device-supported audio effects exposed by Android, including Equalizer, Bass Boost, Virtualizer and Loudness Enhancer where available.
+
+### Gesture-led navigation
+A custom navigation dock uses finger-following movement and spring-based motion, with appearance options and optional haptic feedback.
+
+### File browsing
+Browse device storage with search, sorting and file operations such as copy, move, rename and delete. Access to files depends on Android permissions and storage rules.
+
+</td>
+</tr>
+</table>
+
+## A closer look
 
 <p align="center">
-  <img src="./website/assets/screenshots/now-playing.webp" alt="VELOUR now playing screen" width="24%" />
-  <img src="./website/assets/screenshots/equalizer.webp" alt="VELOUR equalizer" width="24%" />
-  <img src="./website/assets/screenshots/storage.webp" alt="VELOUR file browser" width="24%" />
+  <img src="./website/assets/screenshots/now-playing.webp" alt="VELOUR now playing interface" width="24%" />
+  <img src="./website/assets/screenshots/equalizer.webp" alt="VELOUR equalizer screen" width="24%" />
+  <img src="./website/assets/screenshots/library.webp" alt="VELOUR music library" width="24%" />
   <img src="./website/assets/screenshots/navigation.webp" alt="VELOUR navigation dock" width="24%" />
 </p>
 
-More screenshots and interactive previews are available on the [official website](https://exexevil.github.io/lotus-acre-able-dream/#screenshots).
+<p align="center">
+  <a href="https://exexevil.github.io/lotus-acre-able-dream/#screenshots">View the complete screenshot gallery ↗</a>
+</p>
 
-## Platform and technology
+## App information
 
-- **Minimum Android:** Android 7.0 (API 24) or later.
-- **Target SDK:** Android 16 (API 36), as configured in the current project.
-- **Language:** Kotlin.
-- **UI:** Jetpack Compose and Material 3.
-- **Media and audio:** Android media APIs, MediaSession and supported platform audio effects.
-- **Build:** Gradle Kotlin DSL.
-- **Automation:** GitHub Actions for Android APK builds and website deployment.
+| Detail | Value |
+|---|---|
+| Product name | VELOUR |
+| Android app label | Whisper |
+| Current project version | **1.1** |
+| Version code | **2** |
+| Application ID | `com.aistudio.velour.mpvqkt` |
+| Minimum Android | Android 7.0 · API 24 |
+| Compile / target SDK | API 36 |
+| Main language | Kotlin |
+| UI toolkit | Jetpack Compose · Material 3 |
+| Build system | Gradle · Kotlin DSL |
+| Repository | Public GitHub repository |
 
-**Application ID:** `com.aistudio.velour.mpvqkt`
+> **Build status:** The repository currently builds a Debug APK through GitHub Actions. A Debug APK is intended for testing and should not be confused with a production-signed release.
 
-## Download and install
+## Download
 
-1. Visit [GitHub Releases](https://github.com/exexevil/lotus-acre-able-dream/releases) to check for a published release.
-2. If no release APK is listed, open the [Android APK workflow](https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml).
-3. Open a successful workflow run and download its APK artifact, if one is available.
-4. Install the APK on a compatible Android device. Android may ask you to allow installation from the browser or file manager you used.
+The Releases page is the place to check for published APKs. You can also inspect the Actions workflow for build artifacts.
 
-Only download builds from this repository's Releases or Actions artifacts. Do not treat an unverified third-party APK link as an official build.
+- **[Browse GitHub Releases](https://github.com/exexevil/lotus-acre-able-dream/releases)**
+- **[Open Android APK workflow](https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml)**
+- **[Open all workflow runs](https://github.com/exexevil/lotus-acre-able-dream/actions)**
+
+Only install APKs obtained from this repository's Releases or Actions artifacts. Check the build status and release notes before installing. Android may ask you to allow app installation from the app used to open the APK.
 
 ## Build from source
 
-You can build the Android project with Android Studio or the included Gradle wrapper.
+### Requirements
+
+- Android Studio with a compatible Android SDK
+- JDK 21
+- Android SDK Platform 36
+- Internet access for the first Gradle dependency download
+
+### Build a debug APK
 
 ```bash
 git clone https://github.com/exexevil/lotus-acre-able-dream.git
@@ -88,31 +123,45 @@ cd lotus-acre-able-dream
 ./gradlew assembleDebug
 ```
 
-On Windows, use `gradlew.bat assembleDebug`.
+On Windows, run:
 
-The debug APK is normally generated under:
-
-```text
-app/build/outputs/apk/debug/
+```bat
+gradlew.bat assembleDebug
 ```
 
-The repository also includes a GitHub Actions workflow for automated APK builds. Check the workflow run logs for the actual build result and artifact.
+The generated debug APK is normally located at:
 
-## Official website
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
 
-The project website includes the product overview, feature explanations, screenshot gallery, interactive audio demonstrations and download links.
+### Automated build
 
-**[Open VELOUR — Official Website](https://exexevil.github.io/lotus-acre-able-dream/)**
+The repository includes a GitHub Actions workflow that builds the Android project and uploads an APK artifact.
 
-The website source is maintained in the `website/` directory and is deployed using [GitHub Actions](.github/workflows/deploy.yml).
+1. Open the [Android APK workflow](https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml).
+2. Select a completed workflow run.
+3. Check that the build job succeeded.
+4. Download the APK from the run's Artifacts section.
 
-## Repository structure
+Workflow artifacts have a limited retention period. Published releases, when available, are listed separately on the Releases page.
+
+## Website
+
+The official VELOUR website contains the product overview, feature explanations, interactive audio demonstrations, screenshots and download links.
+
+**[exexevil.github.io/lotus-acre-able-dream ↗](https://exexevil.github.io/lotus-acre-able-dream/)**
+
+Website source lives in `website/` and is deployed to GitHub Pages by `.github/workflows/deploy.yml`.
+
+## Project structure
 
 ```text
 .
-├── .github/workflows/
-│   ├── android-apk.yml
-│   └── deploy.yml
+├── .github/
+│   └── workflows/
+│       ├── android-apk.yml
+│       └── deploy.yml
 ├── app/
 │   └── src/main/
 │       ├── java/com/example/
@@ -128,28 +177,36 @@ The website source is maintained in the `website/` directory and is deployed usi
 │   ├── config.js
 │   ├── index.html
 │   └── styles.css
+├── gradle/
 ├── build.gradle.kts
-└── settings.gradle.kts
+├── settings.gradle.kts
+└── README.md
 ```
 
-## Privacy and permissions
+## Permissions and privacy
 
-VELOUR is designed for local music playback and local library management. Android permissions are used for the features that need them, such as reading media, managing files where supported and showing playback notifications. Grant only the permissions you are comfortable with; Android may limit some file-management features when broad storage access is not granted.
+VELOUR works with music and files stored on the Android device. Depending on the Android version and the feature being used, the app may request media-reading, notification or broader file-management access. Android controls these permissions; some file operations may be unavailable unless the required access is granted.
 
-## Project identity
+The app's core local playback experience does not require a streaming subscription. Review Android's permission screens and grant only the access you are comfortable with.
 
-- **Product:** VELOUR
-- **Android app label:** 𝚆𝚑𝚒𝚜𝚙𝚎𝚛
-- **Tagline:** Feel Every Frequency.
-- **Repository:** [exexevil/lotus-acre-able-dream](https://github.com/exexevil/lotus-acre-able-dream)
-- **Website:** [exexevil.github.io/lotus-acre-able-dream](https://exexevil.github.io/lotus-acre-able-dream/)
+## Links
+
+| Destination | Link |
+|---|---|
+| Official website | [Open VELOUR](https://exexevil.github.io/lotus-acre-able-dream/) |
+| Source code | [GitHub repository](https://github.com/exexevil/lotus-acre-able-dream) |
+| Published releases | [Releases](https://github.com/exexevil/lotus-acre-able-dream/releases) |
+| Android builds | [GitHub Actions](https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/android-apk.yml) |
+| Website deployment | [Pages workflow](https://github.com/exexevil/lotus-acre-able-dream/actions/workflows/deploy.yml) |
 
 ---
 
 <div align="center">
 
-  Made for the moments between the notes.
-
   **VELOUR · Whisper**
+
+  *Feel Every Frequency.*
+
+  Made for the moments between the notes.
 
 </div>
