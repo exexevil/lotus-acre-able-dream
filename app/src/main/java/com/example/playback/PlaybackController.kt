@@ -3,6 +3,7 @@ package com.example.playback
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.example.data.MusicSyncEngine
 import com.example.data.Track
 import com.example.data.VelourDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -12,19 +13,28 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
- * Application-scoped singleton that owns AudioEngine + VelourDatabase so
- * VelourPlaybackService and VelourViewModel share the exact same MediaSession,
- * MediaPlayer, queue, and state without leaking any Activity.
+ * Application-scoped singleton that owns AudioEngine, AudioEffectsEngine,
+ * MusicSyncEngine, and VelourDatabase so background playback, EQ processing,
+ * notifications, and MediaStore sync stay independent of Activity lifecycle.
  */
 class PlaybackController private constructor(context: Context) {
     val appContext: Context = context.applicationContext
     val db: VelourDatabase = VelourDatabase(appContext)
+    val syncEngine: MusicSyncEngine = MusicSyncEngine(appContext, db)
+    val effectsEngine: AudioEffectsEngine = AudioEffectsEngine(db.loadEqualizerConfig())
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _tracks = MutableStateFlow<List<Track>>(emptyList())
     val tracks: StateFlow<List<Track>> = _tracks.asStateFlow()
+
+    private val _eqConfig = MutableStateFlow(effectsEngine.config)
+    val eqConfig: StateFlow<EqualizerConfig> = _eqConfig.asStateFlow()
+
+    private val _eqCapabilities = MutableStateFlow(effectsEngine.capabilities)
+    val eqCapabilities: StateFlow<EqCapabilities> = _eqCapabilities.asStateFlow()
 
     @Volatile
     private var cachedArtPath: String? = null
@@ -33,7 +43,7 @@ class PlaybackController private constructor(context: Context) {
 
     val engine: AudioEngine = AudioEngine(
         context = appContext,
-        resolveAudioFile = { id -> db.audioFileFor(id) },
+        resolveAudioFile = { id -> resolvePlayableFile(id) },
         resolveTrack = { id -> _tracks.value.firstOrNull { it.id == id } },
         resolveArtBitmap = { path -> loadNotificationArt(path) },
         onSessionSave = { session -> db.saveSession(session) },
@@ -54,9 +64,34 @@ class PlaybackController private constructor(context: Context) {
             ioScope.launch { runCatching { db.patchPlayed(id, countToSave, now) } }
         },
         onStateChangedForNotification = { hasTrack, isPlaying ->
+            // Keep UI capabilities updated whenever an audio session attaches
+            _eqCapabilities.value = effectsEngine.capabilities
+            if (effectsEngine.config != _eqConfig.value) {
+                _eqConfig.value = effectsEngine.config
+            }
             VelourPlaybackService.sync(appContext, hasTrack, isPlaying)
         },
+        effectsEngine = effectsEngine,
     )
+
+    private fun resolvePlayableFile(id: String): File {
+        val privateFile = db.audioFileFor(id)
+        if (privateFile.exists() && privateFile.length() > 0L) return privateFile
+        val track = _tracks.value.firstOrNull { it.id == id }
+        val sourceFile = track?.sourcePath?.let { File(it) }
+        if (sourceFile != null && sourceFile.exists() && sourceFile.length() > 0L) {
+            return sourceFile
+        }
+        return privateFile
+    }
+
+    fun updateEqConfig(transform: (EqualizerConfig) -> EqualizerConfig) {
+        val next = transform(_eqConfig.value)
+        _eqConfig.value = next
+        effectsEngine.applyConfig(next)
+        _eqCapabilities.value = effectsEngine.capabilities
+        ioScope.launch { db.saveEqualizerConfig(next) }
+    }
 
     fun setTracks(list: List<Track>) {
         _tracks.value = list

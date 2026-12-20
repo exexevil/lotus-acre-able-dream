@@ -51,6 +51,7 @@ fun VelourApp(
     vm: VelourViewModel,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
+    onImportLyrics: () -> Unit,
     onRequestNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRequestMediaAudio: () -> Unit,
@@ -79,6 +80,7 @@ fun VelourApp(
                 .background(t.bg),
         ) {
             val isWide = maxWidth >= 840.dp
+            val isFullScreenLyrics = state.screen is Screen.Lyrics
 
             if (isWide) {
                 Row(
@@ -87,11 +89,13 @@ fun VelourApp(
                         .statusBarsPadding()
                         .navigationBarsPadding(),
                 ) {
-                    VelourNavRail(
-                        screen = state.screen,
-                        settings = state.settings,
-                        onSelectTab = vm::tab,
-                    )
+                    if (!isFullScreenLyrics) {
+                        VelourNavRail(
+                            screen = state.screen,
+                            settings = state.settings,
+                            onSelectTab = vm::tab,
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -106,9 +110,11 @@ fun VelourApp(
                         ) {
                             MainBody(
                                 state = state,
+                                progressSec = progressSec,
                                 vm = vm,
                                 onPickFiles = onPickFiles,
                                 onPickFolder = onPickFolder,
+                                onImportLyrics = onImportLyrics,
                                 onRequestNotifications = onRequestNotifications,
                                 onOpenNotificationSettings = onOpenNotificationSettings,
                                 onRequestMediaAudio = onRequestMediaAudio,
@@ -116,7 +122,9 @@ fun VelourApp(
                                 onOpenAppSettings = onOpenAppSettings,
                             )
                         }
-                        BottomBars(state, progressSec, vm, includeDock = false)
+                        if (!isFullScreenLyrics) {
+                            BottomBars(state, progressSec, vm, includeDock = false)
+                        }
                     }
                 }
             } else {
@@ -135,9 +143,11 @@ fun VelourApp(
                     ) {
                         MainBody(
                             state = state,
+                            progressSec = progressSec,
                             vm = vm,
                             onPickFiles = onPickFiles,
                             onPickFolder = onPickFolder,
+                            onImportLyrics = onImportLyrics,
                             onRequestNotifications = onRequestNotifications,
                             onOpenNotificationSettings = onOpenNotificationSettings,
                             onRequestMediaAudio = onRequestMediaAudio,
@@ -145,7 +155,9 @@ fun VelourApp(
                             onOpenAppSettings = onOpenAppSettings,
                         )
                     }
-                    BottomBars(state, progressSec, vm, includeDock = true)
+                    if (!isFullScreenLyrics) {
+                        BottomBars(state, progressSec, vm, includeDock = true)
+                    }
                 }
             }
 
@@ -202,9 +214,11 @@ fun VelourApp(
 @Composable
 private fun MainBody(
     state: VelourUiState,
+    progressSec: Double,
     vm: VelourViewModel,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
+    onImportLyrics: () -> Unit,
     onRequestNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRequestMediaAudio: () -> Unit,
@@ -228,9 +242,11 @@ private fun MainBody(
     } else {
         LibraryScreenContent(
             state = state,
+            progressSec = progressSec,
             vm = vm,
             onPickFiles = onPickFiles,
             onPickFolder = onPickFolder,
+            onImportLyrics = onImportLyrics,
             onRequestNotifications = onRequestNotifications,
             onOpenNotificationSettings = onOpenNotificationSettings,
             onRequestMediaAudio = onRequestMediaAudio,

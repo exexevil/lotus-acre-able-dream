@@ -12,12 +12,15 @@ import com.example.data.ConfirmDialog
 import com.example.data.FileRepository
 import com.example.data.FileThumbCache
 import com.example.data.HomeSection
+import com.example.data.LyricsRepository
 import com.example.data.MusicSheet
 import com.example.data.NavId
+import com.example.data.ParsedLyrics
 import com.example.data.PlaybackState
 import com.example.data.Playlist
 import com.example.data.Screen
 import com.example.data.Settings
+import com.example.data.SyncStatus
 import com.example.data.Track
 import com.example.data.downscaleBytesToFile
 import com.example.data.paintCoverToFile
@@ -26,6 +29,10 @@ import com.example.data.shuffleAfter
 import com.example.permissions.PermissionManager
 import com.example.permissions.PermissionSnapshot
 import com.example.playback.AudioEngine
+import com.example.playback.CustomEqPreset
+import com.example.playback.EqCapabilities
+import com.example.playback.EqPresets
+import com.example.playback.EqualizerConfig
 import com.example.playback.PlaybackController
 import com.example.ui.components.ArtworkCache
 import kotlinx.coroutines.Dispatchers
@@ -69,17 +76,27 @@ data class VelourUiState(
     val permissions: PermissionSnapshot = PermissionSnapshot(),
     val thumbCacheBytes: Long = 0L,
     val showNotifRationale: Boolean = false,
+    // New: Sync, Equalizer, Lyrics
+    val syncStatus: SyncStatus = SyncStatus(),
+    val eqConfig: EqualizerConfig = EqualizerConfig(),
+    val eqCapabilities: EqCapabilities = EqCapabilities(),
+    val currentLyrics: ParsedLyrics? = null,
+    val lyricsLoading: Boolean = false,
 )
 
 class VelourViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val controller = PlaybackController.get(appContext)
     private val db = controller.db
+    private val syncEngine = controller.syncEngine
 
     private val _uiState = MutableStateFlow(
         VelourUiState(
             permissions = PermissionManager.snapshot(appContext),
             playback = controller.engine.playback.value,
+            eqConfig = controller.eqConfig.value,
+            eqCapabilities = controller.eqCapabilities.value,
+            syncStatus = syncEngine.status.value,
         )
     )
     val uiState: StateFlow<VelourUiState> = _uiState.asStateFlow()
@@ -89,13 +106,17 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
 
     private var toastJob: Job? = null
     private var sleepJob: Job? = null
+    private var syncJob: Job? = null
+    private var lyricsJob: Job? = null
     private var lastSampledArtKey: String? = null
+    private var lastLoadedLyricsTrackId: String? = null
 
     init {
         viewModelScope.launch {
             engine.playback.collect { pb ->
                 _uiState.update { it.copy(playback = pb) }
                 refreshAmbientIfNeeded(pb.trackId)
+                refreshLyricsIfNeeded(pb.trackId)
             }
         }
         viewModelScope.launch {
@@ -103,6 +124,21 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                 if (_uiState.value.ready) {
                     _uiState.update { it.copy(tracks = list) }
                 }
+            }
+        }
+        viewModelScope.launch {
+            syncEngine.status.collect { st ->
+                _uiState.update { it.copy(syncStatus = st) }
+            }
+        }
+        viewModelScope.launch {
+            controller.eqConfig.collect { cfg ->
+                _uiState.update { it.copy(eqConfig = cfg) }
+            }
+        }
+        viewModelScope.launch {
+            controller.eqCapabilities.collect { cap ->
+                _uiState.update { it.copy(eqCapabilities = cap) }
             }
         }
         boot()
@@ -125,11 +161,36 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun refreshLyricsIfNeeded(trackId: String?, force: Boolean = false) {
+        if (trackId == null) {
+            lastLoadedLyricsTrackId = null
+            if (_uiState.value.currentLyrics != null) {
+                _uiState.update { it.copy(currentLyrics = null, lyricsLoading = false) }
+            }
+            return
+        }
+        if (!force && trackId == lastLoadedLyricsTrackId) return
+        val track = _uiState.value.tracks.firstOrNull { it.id == trackId } ?: return
+        lastLoadedLyricsTrackId = trackId
+        lyricsJob?.cancel()
+        lyricsJob = viewModelScope.launch {
+            _uiState.update { it.copy(lyricsLoading = true, currentLyrics = LyricsRepository.getCached(trackId)) }
+            val loaded = LyricsRepository.loadLyricsForTrack(
+                context = appContext,
+                db = db,
+                track = track,
+                autoDetect = _uiState.value.settings.lyricsAutoDetect,
+            )
+            if (lastLoadedLyricsTrackId == trackId) {
+                _uiState.update { it.copy(currentLyrics = loaded, lyricsLoading = false) }
+            }
+        }
+    }
+
     private fun boot() {
         viewModelScope.launch {
             val settings = withContext(Dispatchers.IO) { db.loadSettings() }
             val history = withContext(Dispatchers.IO) { db.loadSearchHistory() }
-            // Always purge legacy demo sketch rows and private sketch files without touching user music
             withContext(Dispatchers.IO) { runCatching { db.purgeDemoSketches() } }
 
             val loadedTracks = withContext(Dispatchers.IO) { db.allTracks() }
@@ -156,7 +217,9 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
 
-            // Do not interrupt an already-active background playback session on Activity recreate
+            updateMediaObserver(settings)
+
+            // Restore session only if nothing is already playing in background
             if (engine.playback.value.queueIds.isEmpty()) {
                 val session = withContext(Dispatchers.IO) { db.loadSession() }
                 val knownIds = loadedTracks.map { it.id }.toSet()
@@ -170,8 +233,186 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                     engine.setSpeed(settings.speed)
                 }
             }
+
+            // Trigger automatic incremental sync on launch if enabled and permitted
+            if (settings.autoSyncEnabled && settings.syncOnLaunch && (perms.mediaAudioGranted || perms.allFilesGranted)) {
+                syncLibrary(forceFull = false, silent = true)
+            }
         }
     }
+
+    private fun updateMediaObserver(settings: Settings) {
+        if (settings.autoSyncEnabled && settings.syncMediaObserver) {
+            syncEngine.registerObserver {
+                if (_uiState.value.settings.autoSyncEnabled && _uiState.value.settings.syncMediaObserver) {
+                    syncLibrary(forceFull = false, silent = true)
+                }
+            }
+        } else {
+            syncEngine.unregisterObserver()
+        }
+    }
+
+    fun onAppResumed() {
+        refreshPermissions()
+        val s = _uiState.value.settings
+        val p = _uiState.value.permissions
+        if (_uiState.value.ready && s.autoSyncEnabled && s.syncOnResume && (p.mediaAudioGranted || p.allFilesGranted)) {
+            syncLibrary(forceFull = false, silent = true)
+        }
+    }
+
+    fun syncLibrary(forceFull: Boolean = false, silent: Boolean = false) {
+        if (syncJob?.isActive == true) return
+        syncJob = viewModelScope.launch {
+            val s = _uiState.value.settings
+            val res = syncEngine.sync(
+                existingTracks = _uiState.value.tracks,
+                selectedFolders = s.syncFolders,
+                lightweightArt = s.lightweightArt,
+                forceFull = forceFull,
+            )
+            controller.setTracks(res.tracks)
+            _uiState.update { it.copy(tracks = res.tracks) }
+            if (!silent) {
+                val msg = when {
+                    res.added > 0 && res.updated > 0 -> "Synced: +${res.added} new, ${res.updated} updated."
+                    res.added > 0 -> "Synced ${res.added} new song(s)."
+                    res.updated > 0 -> "Updated ${res.updated} song(s)."
+                    res.missing > 0 -> "Up to date · ${res.missing} missing."
+                    else -> "Library is up to date."
+                }
+                notify(msg)
+            }
+            refreshLyricsIfNeeded(_uiState.value.playback.trackId)
+        }
+    }
+
+    fun toggleSyncFolder(path: String) {
+        val clean = path.trimEnd('/')
+        patchSettings { s ->
+            val next = if (clean in s.syncFolders) s.syncFolders.filter { it != clean } else s.syncFolders + clean
+            s.copy(syncFolders = next)
+        }
+    }
+
+    fun clearSyncFolders() {
+        patchSettings { it.copy(syncFolders = emptyList()) }
+    }
+
+    // ---- Equalizer Controls ----
+
+    fun updateEqConfig(transform: (EqualizerConfig) -> EqualizerConfig) {
+        controller.updateEqConfig(transform)
+    }
+
+    fun applyBuiltInEqPreset(presetKey: String) {
+        val preset = EqPresets.byKey(presetKey) ?: return
+        val caps = controller.eqCapabilities.value
+        val freqs = caps.centerFreqsHz.ifEmpty { listOf(60, 230, 910, 3600, 14000) }
+        val levels = EqPresets.evaluateMb(preset.curve, freqs, caps.minLevelMb, caps.maxLevelMb)
+        controller.updateEqConfig { cur ->
+            cur.copy(
+                presetKey = preset.key,
+                bandLevelsMb = levels,
+                bassBoost = preset.bassBoost,
+                virtualizer = preset.virtualizer,
+                loudnessGainMb = preset.loudnessMb,
+            )
+        }
+    }
+
+    fun setEqBandLevel(bandIndex: Int, levelMb: Int) {
+        val caps = controller.eqCapabilities.value
+        val count = caps.centerFreqsHz.size.coerceAtLeast(5)
+        controller.updateEqConfig { cur ->
+            val mutable = List(count) { i -> cur.bandLevelsMb.getOrElse(i) { 0 } }.toMutableList()
+            if (bandIndex in mutable.indices) {
+                mutable[bandIndex] = levelMb.coerceIn(caps.minLevelMb, caps.maxLevelMb)
+            }
+            cur.copy(presetKey = "custom", bandLevelsMb = mutable)
+        }
+    }
+
+    fun saveCustomEqPreset(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val cur = controller.eqConfig.value
+        val id = "eq-${UUID.randomUUID().toString().take(8)}"
+        val preset = CustomEqPreset(
+            id = id,
+            name = clean,
+            bandLevelsMb = cur.bandLevelsMb,
+            bassBoost = cur.bassBoost,
+            virtualizer = cur.virtualizer,
+            loudnessGainMb = cur.loudnessGainMb,
+        )
+        controller.updateEqConfig { it.copy(presetKey = id, customPresets = it.customPresets + preset) }
+        notify("Saved preset “$clean”.")
+    }
+
+    fun applyCustomEqPreset(id: String) {
+        val preset = controller.eqConfig.value.customPresets.firstOrNull { it.id == id } ?: return
+        controller.updateEqConfig {
+            it.copy(
+                presetKey = preset.id,
+                bandLevelsMb = preset.bandLevelsMb,
+                bassBoost = preset.bassBoost,
+                virtualizer = preset.virtualizer,
+                loudnessGainMb = preset.loudnessGainMb,
+            )
+        }
+    }
+
+    fun renameCustomEqPreset(id: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        controller.updateEqConfig { cur ->
+            cur.copy(customPresets = cur.customPresets.map { if (it.id == id) it.copy(name = clean) else it })
+        }
+    }
+
+    fun deleteCustomEqPreset(id: String) {
+        controller.updateEqConfig { cur ->
+            cur.copy(
+                presetKey = if (cur.presetKey == id) "flat" else cur.presetKey,
+                customPresets = cur.customPresets.filterNot { it.id == id },
+            )
+        }
+        notify("Preset deleted.")
+    }
+
+    // ---- Offline Lyrics Controls ----
+
+    fun importLyricsForCurrentTrack(uri: Uri) {
+        val trackId = _uiState.value.playback.trackId ?: return
+        viewModelScope.launch {
+            LyricsRepository.importLyricsFromUri(appContext, db, trackId, uri)
+                .onSuccess { parsed ->
+                    _uiState.update { it.copy(currentLyrics = parsed, lyricsLoading = false) }
+                    notify("Lyrics imported.")
+                }
+                .onFailure { err ->
+                    notify(err.message ?: "Couldn't read lyrics file.")
+                }
+        }
+    }
+
+    fun unlinkLyrics(trackId: String) {
+        viewModelScope.launch {
+            LyricsRepository.unlinkLyrics(db, trackId)
+            notify("Removed linked lyrics.")
+            refreshLyricsIfNeeded(trackId, force = true)
+        }
+    }
+
+    fun refreshCurrentLyrics() {
+        val id = _uiState.value.playback.trackId ?: return
+        LyricsRepository.invalidate(id)
+        refreshLyricsIfNeeded(id, force = true)
+    }
+
+    // ---- Permissions & Cache ----
 
     fun refreshPermissions() {
         val snap = PermissionManager.snapshot(appContext)
@@ -180,9 +421,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
 
     fun dismissNotifRationale(markAsked: Boolean) {
         _uiState.update { it.copy(showNotifRationale = false) }
-        if (markAsked) {
-            markNotificationPermissionAsked()
-        }
+        if (markAsked) markNotificationPermissionAsked()
     }
 
     fun markNotificationPermissionAsked() {
@@ -229,6 +468,12 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
         if (next.dynamicColor != prev.dynamicColor) {
             lastSampledArtKey = null
             refreshAmbientIfNeeded(_uiState.value.playback.trackId)
+        }
+        if (next.autoSyncEnabled != prev.autoSyncEnabled || next.syncMediaObserver != prev.syncMediaObserver) {
+            updateMediaObserver(next)
+        }
+        if (next.lyricsAutoDetect != prev.lyricsAutoDetect) {
+            refreshLyricsIfNeeded(_uiState.value.playback.trackId, force = true)
         }
     }
 
@@ -532,6 +777,11 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
             favorite = existing?.favorite ?: false,
             origin = "file",
             artPath = artFile.absolutePath,
+            sizeBytes = meta.sizeBytes,
+            dateModified = System.currentTimeMillis() / 1000L,
+            isMissing = false,
+            lyricsPath = existing?.lyricsPath,
+            lyricsSource = existing?.lyricsSource,
         )
         db.putTrack(track)
         return track
@@ -575,6 +825,12 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
             favorite = existing?.favorite ?: false,
             origin = "file",
             artPath = artFile.absolutePath,
+            sourcePath = file.absolutePath,
+            dateModified = file.lastModified() / 1000L,
+            sizeBytes = file.length(),
+            isMissing = false,
+            lyricsPath = existing?.lyricsPath,
+            lyricsSource = existing?.lyricsSource,
         )
         db.putTrack(track)
         return track
@@ -600,6 +856,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }
+            LyricsRepository.invalidate(id)
             ArtworkCache.evict(track?.artPath)
             controller.invalidateArtCache()
             val positions = _uiState.value.playback.queueIds
@@ -612,6 +869,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
     fun clearLibrary() {
         engine.clear()
         ArtworkCache.clear()
+        LyricsRepository.invalidate()
         controller.invalidateArtCache()
         controller.setTracks(emptyList())
         viewModelScope.launch(Dispatchers.IO) {
@@ -624,6 +882,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                 playerOpen = false,
                 selected = emptyList(),
                 selecting = false,
+                currentLyrics = null,
             )
         }
         notify("Library cleared.")
@@ -743,7 +1002,9 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
-        // PlaybackController is application-scoped so background playback & MediaSession keep running
+        syncJob?.cancel()
+        lyricsJob?.cancel()
+        // Keep PlaybackController & ContentObserver alive only while app process lives
         super.onCleared()
     }
 }

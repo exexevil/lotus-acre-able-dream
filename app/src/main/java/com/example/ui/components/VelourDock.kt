@@ -1,12 +1,15 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +53,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -58,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.NavId
 import com.example.data.NavIndicator
+import com.example.data.NavSpringStyle
 import com.example.data.NavStyle
 import com.example.data.Screen
 import com.example.data.Settings
@@ -65,6 +71,7 @@ import com.example.data.matchesTab
 import com.example.data.toScreen
 import com.example.ui.theme.Velour
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 fun navIcon(id: NavId): ImageVector = when (id) {
@@ -80,9 +87,11 @@ fun navIcon(id: NavId): ImageVector = when (id) {
 }
 
 /**
- * GPU-accelerated bottom dock with continuous finger-following drag tracking,
- * spring snapping on release, optional haptic feedback on slot crossing, and
- * full support for all NavStyles, NavIndicators, labels, and reduced motion.
+ * Refined GPU-accelerated finger-following bottom dock:
+ * - Zero coroutine allocation per pointer move (single gesture loop updates MutableFloatState directly)
+ * - Velocity-aware spring snapping on release (Snappy / Smooth / Soft)
+ * - Subtle stretch proportional to drag speed, optional soft ambient glow, smooth icon color lerp
+ * - Preserves normal taps, gesture cancellation, vertical scrolling, and system edge back gestures
  */
 @Composable
 fun VelourDock(
@@ -109,6 +118,8 @@ fun VelourDock(
     val density = LocalDensity.current
 
     val indicatorPos = remember { Animatable(activeIndex.toFloat()) }
+    var dragSlot by remember { mutableFloatStateOf(activeIndex.toFloat()) }
+    var dragVelocityNorm by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
     var lastHapticIndex by remember { mutableIntStateOf(activeIndex) }
     var rowWidthPx by remember { mutableFloatStateOf(0f) }
@@ -119,16 +130,18 @@ fun VelourDock(
         NavStyle.GLASS -> t.surface.copy(alpha = 0.78f)
     }
 
-    val snapSpec = remember {
-        spring<Float>(
-            dampingRatio = 0.78f,
-            stiffness = 520f,
-        )
+    val snapSpec = remember(settings.navSpringStyle) {
+        when (settings.navSpringStyle) {
+            NavSpringStyle.SNAPPY -> spring<Float>(dampingRatio = 0.80f, stiffness = 680f)
+            NavSpringStyle.SMOOTH -> spring<Float>(dampingRatio = 0.88f, stiffness = 420f)
+            NavSpringStyle.SOFT -> spring<Float>(dampingRatio = 0.72f, stiffness = 290f)
+        }
     }
 
-    LaunchedEffect(activeIndex, items.size, animateEnabled) {
+    LaunchedEffect(activeIndex, items.size, animateEnabled, snapSpec) {
         if (!isDragging) {
             val target = activeIndex.toFloat().coerceIn(0f, (items.size - 1).coerceAtLeast(0).toFloat())
+            dragSlot = target
             if (animateEnabled) {
                 indicatorPos.animateTo(target, snapSpec)
             } else {
@@ -140,8 +153,9 @@ fun VelourDock(
 
     val slotWidthPx = if (items.isNotEmpty() && rowWidthPx > 0f) rowWidthPx / items.size.toFloat() else 0f
     val slotWidthDp = with(density) { slotWidthPx.toDp() }
-    val activeSlotFloat = indicatorPos.value
-    val visualNearestIndex = activeSlotFloat.roundToInt().coerceIn(0, items.lastIndex)
+    val renderedSlot = if (isDragging) dragSlot else indicatorPos.value
+    val visualNearestIndex = renderedSlot.roundToInt().coerceIn(0, items.lastIndex)
+    val touchSlopPx = with(density) { 8.dp.toPx() }
 
     Box(
         modifier = Modifier
@@ -157,59 +171,107 @@ fun VelourDock(
                 .border(1.dp, t.line, RoundedCornerShape(26.dp))
                 .padding(horizontal = 4.dp, vertical = 4.dp)
                 .onSizeChanged { rowWidthPx = it.width.toFloat() }
-                .pointerInput(items, dragEnabled, hapticsEnabled, animateEnabled, slotWidthPx) {
+                .pointerInput(items, dragEnabled, hapticsEnabled, animateEnabled, slotWidthPx, snapSpec) {
                     if (!dragEnabled || slotWidthPx <= 0f) return@pointerInput
-                    detectHorizontalDragGestures(
-                        onDragStart = { offset ->
-                            isDragging = true
-                            val startSlot = (offset.x / slotWidthPx)
-                                .coerceIn(0f, items.lastIndex.toFloat())
-                            lastHapticIndex = startSlot.roundToInt().coerceIn(0, items.lastIndex)
-                            scope.launch {
-                                indicatorPos.snapTo(startSlot)
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val pointerId = down.id
+                        val velocityTracker = VelocityTracker()
+                        velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var dragging = false
+                        var cancelled = false
+                        var currentSlot = activeIndex.toFloat()
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (!change.pressed) {
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                break
                             }
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val deltaSlots = dragAmount / slotWidthPx
-                            val next = (indicatorPos.value + deltaSlots)
-                                .coerceIn(0f, items.lastIndex.toFloat())
-                            scope.launch { indicatorPos.snapTo(next) }
-                            val nearest = next.roundToInt().coerceIn(0, items.lastIndex)
-                            if (nearest != lastHapticIndex) {
-                                lastHapticIndex = nearest
-                                if (hapticsEnabled) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                            val delta = change.positionChange()
+                            totalDx += delta.x
+                            totalDy += delta.y
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                            if (!dragging) {
+                                if (abs(totalDy) > touchSlopPx && abs(totalDy) > abs(totalDx)) {
+                                    // Yield immediately to vertical scrolling
+                                    cancelled = true
+                                    break
+                                }
+                                if (abs(totalDx) > touchSlopPx && abs(totalDx) > abs(totalDy)) {
+                                    dragging = true
+                                    currentSlot = ((change.position.x / slotWidthPx) - 0.5f)
+                                        .coerceIn(0f, items.lastIndex.toFloat())
+                                    dragSlot = currentSlot
+                                    isDragging = true
+                                    lastHapticIndex = currentSlot.roundToInt().coerceIn(0, items.lastIndex)
+                                    change.consume()
+                                }
+                            } else {
+                                change.consume()
+                                currentSlot = ((change.position.x / slotWidthPx) - 0.5f)
+                                    .coerceIn(0f, items.lastIndex.toFloat())
+                                // Synchronous state write — zero coroutine allocations during drag
+                                dragSlot = currentSlot
+                                dragVelocityNorm = (delta.x / slotWidthPx).coerceIn(-0.45f, 0.45f)
+                                val nearest = currentSlot.roundToInt().coerceIn(0, items.lastIndex)
+                                if (nearest != lastHapticIndex) {
+                                    lastHapticIndex = nearest
+                                    if (hapticsEnabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                 }
                             }
-                        },
-                        onDragEnd = {
-                            val target = indicatorPos.value.roundToInt().coerceIn(0, items.lastIndex)
+                        }
+
+                        if (dragging && !cancelled) {
+                            val vxSlotsPerSec = velocityTracker.calculateVelocity().x / slotWidthPx
+                            val projected = (currentSlot + vxSlotsPerSec * 0.08f)
+                                .roundToInt()
+                                .coerceIn(0, items.lastIndex)
+                            val releasePos = currentSlot
                             isDragging = false
+                            dragVelocityNorm = 0f
                             scope.launch {
+                                indicatorPos.snapTo(releasePos)
                                 if (animateEnabled) {
-                                    indicatorPos.animateTo(target.toFloat(), snapSpec)
+                                    indicatorPos.animateTo(
+                                        targetValue = projected.toFloat(),
+                                        animationSpec = snapSpec,
+                                        initialVelocity = vxSlotsPerSec.coerceIn(-12f, 12f),
+                                    )
                                 } else {
-                                    indicatorPos.snapTo(target.toFloat())
+                                    indicatorPos.snapTo(projected.toFloat())
                                 }
                             }
-                            onSelectTab(items[target].toScreen())
-                        },
-                        onDragCancel = {
+                            onSelectTab(items[projected].toScreen())
+                        } else if (isDragging) {
+                            val releasePos = currentSlot
                             isDragging = false
+                            dragVelocityNorm = 0f
                             scope.launch {
+                                indicatorPos.snapTo(releasePos)
                                 if (animateEnabled) {
                                     indicatorPos.animateTo(activeIndex.toFloat(), snapSpec)
                                 } else {
                                     indicatorPos.snapTo(activeIndex.toFloat())
                                 }
                             }
-                        },
-                    )
+                        }
+                    }
                 },
         ) {
             // Sliding GPU-only active indicator layer
             if (slotWidthPx > 0f && (hasActiveMatch || isDragging)) {
+                val stretch = if (isDragging && animateEnabled) {
+                    1f + abs(dragVelocityNorm).coerceAtMost(0.18f) * 0.65f
+                } else 1f
                 when (settings.navIndicator) {
                     NavIndicator.PILL -> {
                         Box(
@@ -217,12 +279,22 @@ fun VelourDock(
                                 .width(slotWidthDp)
                                 .height(50.dp)
                                 .graphicsLayer {
-                                    translationX = indicatorPos.value * slotWidthPx
-                                    val stretch = if (isDragging) 1.04f else 1f
+                                    translationX = renderedSlot * slotWidthPx
                                     scaleX = stretch
                                 }
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(t.surface2),
+                                .background(
+                                    if (settings.navGlowEnabled && isDragging) {
+                                        t.accent.copy(alpha = 0.22f)
+                                    } else {
+                                        t.surface2
+                                    }
+                                )
+                                .then(
+                                    if (settings.navGlowEnabled && isDragging) {
+                                        Modifier.border(1.dp, t.accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                                    } else Modifier
+                                ),
                         )
                     }
                     NavIndicator.LINE -> {
@@ -231,14 +303,14 @@ fun VelourDock(
                                 .width(slotWidthDp)
                                 .height(50.dp)
                                 .graphicsLayer {
-                                    translationX = indicatorPos.value * slotWidthPx
+                                    translationX = renderedSlot * slotWidthPx
                                 },
                             contentAlignment = Alignment.TopCenter,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .padding(top = 4.dp)
-                                    .width(if (isDragging) 26.dp else 18.dp)
+                                    .width(if (isDragging) 28.dp else 18.dp)
                                     .height(2.5.dp)
                                     .clip(CircleShape)
                                     .background(t.accent),
@@ -246,14 +318,14 @@ fun VelourDock(
                         }
                     }
                     NavIndicator.TINT -> {
-                        // Subtle glow behind active icon during drag or resting
                         Box(
                             modifier = Modifier
                                 .width(slotWidthDp)
                                 .height(50.dp)
                                 .graphicsLayer {
-                                    translationX = indicatorPos.value * slotWidthPx
-                                    alpha = if (isDragging) 0.45f else 0.16f
+                                    translationX = renderedSlot * slotWidthPx
+                                    scaleX = stretch
+                                    alpha = if (isDragging) 0.42f else if (settings.navGlowEnabled) 0.20f else 0.14f
                                 }
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(t.accent),
@@ -269,7 +341,11 @@ fun VelourDock(
             ) {
                 items.forEachIndexed { index, id ->
                     val highlighted = if (isDragging) index == visualNearestIndex else (hasActiveMatch && index == activeIndex)
-                    val tint = if (highlighted) t.accent else t.muted
+                    val tint by animateColorAsState(
+                        targetValue = if (highlighted) t.accent else t.muted,
+                        animationSpec = tween(if (animateEnabled) 140 else 0),
+                        label = "navTint",
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -288,7 +364,7 @@ fun VelourDock(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                             modifier = Modifier.graphicsLayer {
-                                val s = if (highlighted && animateEnabled && isDragging) 1.08f else 1f
+                                val s = if (highlighted && animateEnabled && isDragging) 1.10f else 1f
                                 scaleX = s
                                 scaleY = s
                             },

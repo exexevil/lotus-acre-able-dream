@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  APP_NAME: "Velour"
+  APP_NAME: "Whisper"
   JAVA_VERSION: "21"
   COMPILE_SDK: "36"
   BUILD_TOOLS_VERSION: "36.0.0"

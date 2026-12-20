@@ -30,8 +30,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,6 +62,7 @@ import com.example.data.MixKind
 import com.example.data.MusicSheet
 import com.example.data.Screen
 import com.example.data.SortKey
+import com.example.data.SyncPhase
 import com.example.data.Track
 import com.example.data.ViewMode
 import com.example.data.addedTracks
@@ -89,9 +92,11 @@ import com.example.ui.theme.Velour
 @Composable
 fun LibraryScreenContent(
     state: VelourUiState,
+    progressSec: Double,
     vm: VelourViewModel,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
+    onImportLyrics: () -> Unit,
     onRequestNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRequestMediaAudio: () -> Unit,
@@ -157,6 +162,20 @@ fun LibraryScreenContent(
         is Screen.Playlists -> PlaylistsView(state, vm, onPickFiles)
         is Screen.PlaylistDetail -> PlaylistDetailView(screen.id, state, vm, onPickFiles)
         is Screen.Search -> SearchView(visibleTracks, state, vm)
+        is Screen.Equalizer -> EqualizerScreen(
+            config = state.eqConfig,
+            capabilities = state.eqCapabilities,
+            vm = vm,
+        )
+        is Screen.Lyrics -> LyricsScreen(
+            state = state,
+            progressSec = progressSec,
+            lyrics = state.currentLyrics,
+            loading = state.lyricsLoading,
+            vm = vm,
+            onImportLyrics = onImportLyrics,
+            onClose = vm::back,
+        )
         is Screen.SettingsHome -> SettingsHomeView(vm)
         is Screen.SettingsDetail -> SettingsDetailView(
             page = screen.page,
@@ -249,6 +268,67 @@ private fun HomeView(
             }
         }
 
+        val canSync = state.permissions.mediaAudioGranted || state.permissions.allFilesGranted
+        val isScanning = state.syncStatus.phase == SyncPhase.SCANNING
+        if (isScanning || (canSync && tracks.isNotEmpty())) {
+            item(key = "home-sync-pill") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (isScanning) t.accent.copy(alpha = 0.16f) else t.surface)
+                            .border(1.dp, t.line, CircleShape)
+                            .clickable(enabled = !isScanning) { vm.syncLibrary(forceFull = false, silent = false) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                            .testTag("home_sync_pill"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (isScanning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(13.dp),
+                                strokeWidth = 1.8.dp,
+                                color = t.accent,
+                            )
+                            Text(
+                                text = state.syncStatus.message,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = t.accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Sync,
+                                contentDescription = null,
+                                tint = t.muted,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = if (state.syncStatus.missing > 0) {
+                                    "${tracks.size} songs · ${state.syncStatus.missing} missing"
+                                } else {
+                                    "Sync library"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = t.muted,
+                            )
+                        }
+                    }
+                    if (!isScanning && state.syncStatus.lastSyncAt > 0L) {
+                        TextButton(onClick = { vm.open(Screen.SettingsDetail(com.example.data.SettingsPage.SYNC)) }) {
+                            Text("Sync settings", style = MaterialTheme.typography.labelMedium, color = t.faint)
+                        }
+                    }
+                }
+            }
+        }
+
         if (tracks.isEmpty()) {
             item(key = "empty-room") {
                 val shape = RoundedCornerShape(t.cardRadius)
@@ -272,17 +352,41 @@ private fun HomeView(
                         color = t.muted,
                     )
                     Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { vm.open(Screen.FileBrowser(null)) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = t.accent,
-                                contentColor = t.accentInk,
-                            ),
-                            shape = CircleShape,
-                            modifier = Modifier.testTag("empty_browse_storage"),
-                        ) {
-                            Text(stringResource(R.string.browse_storage))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        if (canSync) {
+                            Button(
+                                onClick = { vm.syncLibrary(forceFull = true, silent = false) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = t.accent,
+                                    contentColor = t.accentInk,
+                                ),
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("empty_sync_device"),
+                            ) {
+                                Text("Sync device")
+                            }
+                            OutlinedButton(
+                                onClick = { vm.open(Screen.FileBrowser(null)) },
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("empty_browse_storage"),
+                            ) {
+                                Text(stringResource(R.string.browse_storage), color = t.fg)
+                            }
+                        } else {
+                            Button(
+                                onClick = { vm.open(Screen.FileBrowser(null)) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = t.accent,
+                                    contentColor = t.accentInk,
+                                ),
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("empty_browse_storage"),
+                            ) {
+                                Text(stringResource(R.string.browse_storage))
+                            }
                         }
                         OutlinedButton(
                             onClick = onPickFiles,

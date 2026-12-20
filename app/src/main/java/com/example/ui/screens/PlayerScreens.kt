@@ -32,7 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -571,12 +573,52 @@ private fun PlayerControls(
         Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { vm.setSheet(MusicSheet.Speed) }) {
-                Text("${speedLabel(pb.speed)} speed", color = t.muted)
+            TextButton(
+                onClick = { vm.setSheet(MusicSheet.Speed) },
+                modifier = Modifier.testTag("player_speed_button"),
+            ) {
+                Text("${speedLabel(pb.speed)}", color = t.muted)
             }
-            TextButton(onClick = { vm.setSheet(MusicSheet.Sleep) }) {
+            TextButton(
+                onClick = {
+                    vm.setPlayerOpen(false)
+                    vm.open(Screen.Equalizer)
+                },
+                modifier = Modifier.testTag("player_eq_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = if (state.eqConfig.enabled) t.accent else t.muted,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("EQ", color = if (state.eqConfig.enabled) t.accent else t.muted)
+            }
+            TextButton(
+                onClick = {
+                    vm.setPlayerOpen(false)
+                    vm.open(Screen.Lyrics)
+                },
+                modifier = Modifier.testTag("player_lyrics_button"),
+            ) {
+                val hasLyrics = state.currentLyrics != null && !state.currentLyrics.isEmpty
+                Icon(
+                    imageVector = Icons.Rounded.Lyrics,
+                    contentDescription = null,
+                    tint = if (hasLyrics) t.accent else t.muted,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Lyrics", color = if (hasLyrics) t.accent else t.muted)
+            }
+            TextButton(
+                onClick = { vm.setSheet(MusicSheet.Sleep) },
+                modifier = Modifier.testTag("player_sleep_button"),
+            ) {
                 Text(if (state.sleepUntilMs != null) "Sleep on" else "Sleep", color = if (state.sleepUntilMs != null) t.accent else t.muted)
             }
         }

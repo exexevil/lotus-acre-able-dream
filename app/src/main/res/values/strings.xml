@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Velour</string>
+    <string name="app_name">𝚆𝚑𝚒𝚜𝚙𝚎𝚛</string>
     <string name="listening_room">Listening room</string>
     <string name="now_playing">Now playing</string>
     <string name="opening_library">Opening your library</string>
@@ -28,9 +28,9 @@
     <string name="cd_stop">Stop</string>
     <string name="cd_close">Close</string>
     <string name="search_placeholder">Songs, artists, albums, playlists</string>
-    <string name="settings_subtitle">Every control here changes how Velour looks, plays, or accesses files. Music stays on this device.</string>
+    <string name="settings_subtitle">Every control here changes how Whisper looks, sounds, or accesses files. Music stays on this device.</string>
     <string name="notif_rationale_title">Playback notifications</string>
-    <string name="notif_rationale_body">Allow notifications so Velour can display song details and lock-screen play, pause, next, and previous controls while music plays in the background.</string>
+    <string name="notif_rationale_body">Allow notifications so Whisper can display song details and lock-screen play, pause, next, and previous controls while music plays in the background.</string>
     <string name="allow">Allow</string>
     <string name="not_now">Not now</string>
 </resources>

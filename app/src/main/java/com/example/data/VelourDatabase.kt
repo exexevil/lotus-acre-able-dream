@@ -14,6 +14,7 @@ class VelourDatabase(context: Context) :
     private val appContext = context.applicationContext
     val audioDir: File = File(appContext.filesDir, "audio").apply { mkdirs() }
     val artDir: File = File(appContext.filesDir, "art").apply { mkdirs() }
+    val lyricsDir: File = File(appContext.filesDir, "lyrics").apply { mkdirs() }
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -34,7 +35,14 @@ class VelourDatabase(context: Context) :
                 last_position REAL NOT NULL,
                 favorite INTEGER NOT NULL,
                 origin TEXT NOT NULL,
-                art_path TEXT
+                art_path TEXT,
+                source_path TEXT,
+                media_id INTEGER,
+                date_modified INTEGER NOT NULL DEFAULT 0,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                is_missing INTEGER NOT NULL DEFAULT 0,
+                lyrics_path TEXT,
+                lyrics_source TEXT
             )
             """.trimIndent()
         )
@@ -48,9 +56,44 @@ class VelourDatabase(context: Context) :
             )
             """.trimIndent()
         )
+        db.execSQL(
+            """
+            CREATE TABLE lyrics_links (
+                track_id TEXT PRIMARY KEY,
+                path TEXT NOT NULL,
+                source TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            val alters = listOf(
+                "ALTER TABLE tracks ADD COLUMN source_path TEXT",
+                "ALTER TABLE tracks ADD COLUMN media_id INTEGER",
+                "ALTER TABLE tracks ADD COLUMN date_modified INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE tracks ADD COLUMN size_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE tracks ADD COLUMN is_missing INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE tracks ADD COLUMN lyrics_path TEXT",
+                "ALTER TABLE tracks ADD COLUMN lyrics_source TEXT",
+            )
+            alters.forEach { sql ->
+                runCatching { db.execSQL(sql) }
+            }
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS lyrics_links (
+                    track_id TEXT PRIMARY KEY,
+                    path TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+        }
+    }
 
     fun audioFileFor(id: String): File {
         val safe = id.replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -123,11 +166,19 @@ class VelourDatabase(context: Context) :
     fun allTracks(): List<Track> {
         val out = mutableListOf<Track>()
         readableDatabase.rawQuery("SELECT * FROM tracks", null).use { c ->
+            fun optString(col: String): String? {
+                val idx = c.getColumnIndex(col)
+                return if (idx < 0 || c.isNull(idx)) null else c.getString(idx)
+            }
+            fun optLong(col: String): Long? {
+                val idx = c.getColumnIndex(col)
+                return if (idx < 0 || c.isNull(idx)) null else c.getLong(idx)
+            }
+            fun optInt(col: String): Int? {
+                val idx = c.getColumnIndex(col)
+                return if (idx < 0 || c.isNull(idx)) null else c.getInt(idx)
+            }
             while (c.moveToNext()) {
-                val trackNo = if (c.isNull(c.getColumnIndexOrThrow("track_no"))) null
-                else c.getInt(c.getColumnIndexOrThrow("track_no"))
-                val artPath = if (c.isNull(c.getColumnIndexOrThrow("art_path"))) null
-                else c.getString(c.getColumnIndexOrThrow("art_path"))
                 out.add(
                     Track(
                         id = c.getString(c.getColumnIndexOrThrow("id")),
@@ -136,7 +187,7 @@ class VelourDatabase(context: Context) :
                         album = c.getString(c.getColumnIndexOrThrow("album")),
                         folder = c.getString(c.getColumnIndexOrThrow("folder")),
                         duration = c.getDouble(c.getColumnIndexOrThrow("duration")),
-                        trackNo = trackNo,
+                        trackNo = optInt("track_no"),
                         mime = c.getString(c.getColumnIndexOrThrow("mime")),
                         addedAt = c.getLong(c.getColumnIndexOrThrow("added_at")),
                         playCount = c.getInt(c.getColumnIndexOrThrow("play_count")),
@@ -144,7 +195,14 @@ class VelourDatabase(context: Context) :
                         lastPosition = c.getDouble(c.getColumnIndexOrThrow("last_position")),
                         favorite = c.getInt(c.getColumnIndexOrThrow("favorite")) != 0,
                         origin = c.getString(c.getColumnIndexOrThrow("origin")),
-                        artPath = artPath,
+                        artPath = optString("art_path"),
+                        sourcePath = optString("source_path"),
+                        mediaId = optLong("media_id"),
+                        dateModified = optLong("date_modified") ?: 0L,
+                        sizeBytes = optLong("size_bytes") ?: 0L,
+                        isMissing = (optInt("is_missing") ?: 0) != 0,
+                        lyricsPath = optString("lyrics_path"),
+                        lyricsSource = optString("lyrics_source"),
                     )
                 )
             }
@@ -169,8 +227,77 @@ class VelourDatabase(context: Context) :
             put("favorite", if (track.favorite) 1 else 0)
             put("origin", track.origin)
             if (track.artPath != null) put("art_path", track.artPath) else putNull("art_path")
+            if (track.sourcePath != null) put("source_path", track.sourcePath) else putNull("source_path")
+            if (track.mediaId != null) put("media_id", track.mediaId) else putNull("media_id")
+            put("date_modified", track.dateModified)
+            put("size_bytes", track.sizeBytes)
+            put("is_missing", if (track.isMissing) 1 else 0)
+            if (track.lyricsPath != null) put("lyrics_path", track.lyricsPath) else putNull("lyrics_path")
+            if (track.lyricsSource != null) put("lyrics_source", track.lyricsSource) else putNull("lyrics_source")
         }
         writableDatabase.insertWithOnConflict("tracks", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun putTracksBatch(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            tracks.forEach { putTrack(it) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun setTrackMissing(id: String, missing: Boolean) {
+        val cv = ContentValues().apply { put("is_missing", if (missing) 1 else 0) }
+        writableDatabase.update("tracks", cv, "id = ?", arrayOf(id))
+    }
+
+    fun lyricsFileFor(trackId: String, ext: String = "lrc"): File {
+        val safe = trackId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return File(lyricsDir, "$safe.$ext")
+    }
+
+    fun saveLyricsLink(trackId: String, path: String, source: String) {
+        val now = System.currentTimeMillis()
+        val cv = ContentValues().apply {
+            put("track_id", trackId)
+            put("path", path)
+            put("source", source)
+            put("updated_at", now)
+        }
+        writableDatabase.insertWithOnConflict("lyrics_links", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        val tcv = ContentValues().apply {
+            put("lyrics_path", path)
+            put("lyrics_source", source)
+        }
+        writableDatabase.update("tracks", tcv, "id = ?", arrayOf(trackId))
+    }
+
+    fun getLyricsLink(trackId: String): Pair<String, String>? {
+        readableDatabase.rawQuery(
+            "SELECT path, source FROM lyrics_links WHERE track_id = ?",
+            arrayOf(trackId),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                return c.getString(0) to c.getString(1)
+            }
+        }
+        return null
+    }
+
+    fun deleteLyricsLink(trackId: String) {
+        writableDatabase.delete("lyrics_links", "track_id = ?", arrayOf(trackId))
+        val tcv = ContentValues().apply {
+            putNull("lyrics_path")
+            putNull("lyrics_source")
+        }
+        writableDatabase.update("tracks", tcv, "id = ?", arrayOf(trackId))
+        // Clean private imported lyric copies only
+        lyricsFileFor(trackId, "lrc").delete()
+        lyricsFileFor(trackId, "txt").delete()
     }
 
     fun patchFavorite(id: String, favorite: Boolean) {
@@ -194,8 +321,11 @@ class VelourDatabase(context: Context) :
 
     fun deleteTrack(id: String) {
         writableDatabase.delete("tracks", "id = ?", arrayOf(id))
+        writableDatabase.delete("lyrics_links", "track_id = ?", arrayOf(id))
         audioFileFor(id).delete()
         artFileFor(id).delete()
+        lyricsFileFor(id, "lrc").delete()
+        lyricsFileFor(id, "txt").delete()
     }
 
     fun clearTracks() {
@@ -261,6 +391,11 @@ class VelourDatabase(context: Context) :
                 j.optString("autoScanFolder").takeIf { it.isNotBlank() }
             } else null
 
+            val syncFoldersArr = j.optJSONArray("syncFolders")
+            val syncFoldersList = if (syncFoldersArr != null) {
+                (0 until syncFoldersArr.length()).mapNotNull { syncFoldersArr.optString(it).takeIf { s -> s.isNotBlank() } }
+            } else d.syncFolders
+
             Settings(
                 panel = j.optDouble("panel", d.panel.toDouble()).toFloat().coerceIn(0.45f, 0.95f),
                 surfaceStyle = SurfaceStyle.fromKey(j.optString("surfaceStyle", d.surfaceStyle.key)),
@@ -297,6 +432,8 @@ class VelourDatabase(context: Context) :
                 navDragEnabled = j.optBoolean("navDragEnabled", d.navDragEnabled),
                 navAnimations = j.optBoolean("navAnimations", d.navAnimations),
                 navHaptics = j.optBoolean("navHaptics", d.navHaptics),
+                navSpringStyle = NavSpringStyle.fromKey(j.optString("navSpringStyle", d.navSpringStyle.key)),
+                navGlowEnabled = j.optBoolean("navGlowEnabled", d.navGlowEnabled),
                 shuffleDefault = j.optBoolean("shuffleDefault", d.shuffleDefault),
                 repeatDefault = RepeatMode.fromKey(j.optString("repeatDefault", d.repeatDefault.key)),
                 resumeOnLaunch = j.optBoolean("resumeOnLaunch", d.resumeOnLaunch),
@@ -313,6 +450,15 @@ class VelourDatabase(context: Context) :
                 hiddenFolders = hiddenList,
                 sort = SortKey.fromKey(j.optString("sort", d.sort.key)),
                 sortDir = SortDir.fromKey(j.optString("sortDir", d.sortDir.key)),
+                autoSyncEnabled = j.optBoolean("autoSyncEnabled", d.autoSyncEnabled),
+                syncOnLaunch = j.optBoolean("syncOnLaunch", d.syncOnLaunch),
+                syncOnResume = j.optBoolean("syncOnResume", d.syncOnResume),
+                syncMediaObserver = j.optBoolean("syncMediaObserver", d.syncMediaObserver),
+                syncFolders = syncFoldersList,
+                lyricsAutoDetect = j.optBoolean("lyricsAutoDetect", d.lyricsAutoDetect),
+                lyricsFontSize = j.optInt("lyricsFontSize", d.lyricsFontSize).coerceIn(14, 28),
+                lyricsHighlightStyle = LyricsHighlightStyle.fromKey(j.optString("lyricsHighlightStyle", d.lyricsHighlightStyle.key)),
+                lyricsAutoScroll = j.optBoolean("lyricsAutoScroll", d.lyricsAutoScroll),
             )
         } catch (_: Throwable) {
             Settings()
@@ -356,6 +502,8 @@ class VelourDatabase(context: Context) :
             put("navDragEnabled", s.navDragEnabled)
             put("navAnimations", s.navAnimations)
             put("navHaptics", s.navHaptics)
+            put("navSpringStyle", s.navSpringStyle.key)
+            put("navGlowEnabled", s.navGlowEnabled)
             put("shuffleDefault", s.shuffleDefault)
             put("repeatDefault", s.repeatDefault.key)
             put("resumeOnLaunch", s.resumeOnLaunch)
@@ -372,6 +520,15 @@ class VelourDatabase(context: Context) :
             put("hiddenFolders", JSONArray(s.hiddenFolders))
             put("sort", s.sort.key)
             put("sortDir", s.sortDir.key)
+            put("autoSyncEnabled", s.autoSyncEnabled)
+            put("syncOnLaunch", s.syncOnLaunch)
+            put("syncOnResume", s.syncOnResume)
+            put("syncMediaObserver", s.syncMediaObserver)
+            put("syncFolders", JSONArray(s.syncFolders))
+            put("lyricsAutoDetect", s.lyricsAutoDetect)
+            put("lyricsFontSize", s.lyricsFontSize)
+            put("lyricsHighlightStyle", s.lyricsHighlightStyle.key)
+            put("lyricsAutoScroll", s.lyricsAutoScroll)
         }
         prefs.edit().putString(KEY_SETTINGS, j.toString()).apply()
     }
@@ -428,13 +585,105 @@ class VelourDatabase(context: Context) :
         prefs.edit().putString(KEY_SEARCH, JSONArray(items.take(8)).toString()).apply()
     }
 
+    fun loadEqualizerConfig(): com.example.playback.EqualizerConfig {
+        val raw = prefs.getString(KEY_EQ, null) ?: return com.example.playback.EqualizerConfig()
+        return try {
+            val j = JSONObject(raw)
+            val bandsArr = j.optJSONArray("bandLevelsMb")
+            val bands = if (bandsArr != null) List(bandsArr.length()) { bandsArr.optInt(it) } else emptyList()
+            val customArr = j.optJSONArray("customPresets")
+            val customList = if (customArr != null) {
+                (0 until customArr.length()).mapNotNull { i ->
+                    val o = customArr.optJSONObject(i) ?: return@mapNotNull null
+                    val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val name = o.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val pBands = o.optJSONArray("bandLevelsMb")?.let { arr ->
+                        List(arr.length()) { arr.optInt(it) }
+                    } ?: emptyList()
+                    com.example.playback.CustomEqPreset(
+                        id = id,
+                        name = name,
+                        bandLevelsMb = pBands,
+                        bassBoost = o.optInt("bassBoost", 0),
+                        virtualizer = o.optInt("virtualizer", 0),
+                        loudnessGainMb = o.optInt("loudnessGainMb", 0),
+                    )
+                }
+            } else emptyList()
+            com.example.playback.EqualizerConfig(
+                enabled = j.optBoolean("enabled", false),
+                presetKey = j.optString("presetKey", "flat"),
+                bandLevelsMb = bands,
+                bassBoost = j.optInt("bassBoost", 0).coerceIn(0, 1000),
+                virtualizer = j.optInt("virtualizer", 0).coerceIn(0, 1000),
+                loudnessGainMb = j.optInt("loudnessGainMb", 0).coerceIn(0, 1500),
+                customPresets = customList,
+            )
+        } catch (_: Throwable) {
+            com.example.playback.EqualizerConfig()
+        }
+    }
+
+    fun saveEqualizerConfig(cfg: com.example.playback.EqualizerConfig) {
+        val customArr = JSONArray()
+        cfg.customPresets.forEach { p ->
+            customArr.put(
+                JSONObject().apply {
+                    put("id", p.id)
+                    put("name", p.name)
+                    put("bandLevelsMb", JSONArray(p.bandLevelsMb))
+                    put("bassBoost", p.bassBoost)
+                    put("virtualizer", p.virtualizer)
+                    put("loudnessGainMb", p.loudnessGainMb)
+                }
+            )
+        }
+        val j = JSONObject().apply {
+            put("enabled", cfg.enabled)
+            put("presetKey", cfg.presetKey)
+            put("bandLevelsMb", JSONArray(cfg.bandLevelsMb))
+            put("bassBoost", cfg.bassBoost)
+            put("virtualizer", cfg.virtualizer)
+            put("loudnessGainMb", cfg.loudnessGainMb)
+            put("customPresets", customArr)
+        }
+        prefs.edit().putString(KEY_EQ, j.toString()).apply()
+    }
+
+    fun loadLastSyncMeta(): SyncMetaSnapshot = SyncMetaSnapshot(
+        lastSyncAt = prefs.getLong(KEY_SYNC_AT, 0L),
+        lastMediaGeneration = prefs.getLong(KEY_SYNC_GEN, -1L),
+        added = prefs.getInt(KEY_SYNC_ADDED, 0),
+        updated = prefs.getInt(KEY_SYNC_UPDATED, 0),
+        missing = prefs.getInt(KEY_SYNC_MISSING, 0),
+        total = prefs.getInt(KEY_SYNC_TOTAL, 0),
+    )
+
+    fun saveLastSyncMeta(meta: SyncMetaSnapshot) {
+        prefs.edit()
+            .putLong(KEY_SYNC_AT, meta.lastSyncAt)
+            .putLong(KEY_SYNC_GEN, meta.lastMediaGeneration)
+            .putInt(KEY_SYNC_ADDED, meta.added)
+            .putInt(KEY_SYNC_UPDATED, meta.updated)
+            .putInt(KEY_SYNC_MISSING, meta.missing)
+            .putInt(KEY_SYNC_TOTAL, meta.total)
+            .apply()
+    }
+
     companion object {
         private const val DB_NAME = "velour.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         private const val PREFS_NAME = "velour_prefs"
         private const val KEY_SETTINGS = "velour_settings"
         private const val KEY_SESSION = "velour_session"
         private const val KEY_SEARCH = "velour_search"
+        private const val KEY_EQ = "velour_eq"
+        private const val KEY_SYNC_AT = "sync_last_at"
+        private const val KEY_SYNC_GEN = "sync_last_gen"
+        private const val KEY_SYNC_ADDED = "sync_last_added"
+        private const val KEY_SYNC_UPDATED = "sync_last_updated"
+        private const val KEY_SYNC_MISSING = "sync_last_missing"
+        private const val KEY_SYNC_TOTAL = "sync_last_total"
         private val LEGACY_SKETCH_IDS = listOf(
             "sketch-brass",
             "sketch-night",
@@ -443,3 +692,12 @@ class VelourDatabase(context: Context) :
         )
     }
 }
+
+data class SyncMetaSnapshot(
+    val lastSyncAt: Long = 0L,
+    val lastMediaGeneration: Long = -1L,
+    val added: Int = 0,
+    val updated: Int = 0,
+    val missing: Int = 0,
+    val total: Int = 0,
+)

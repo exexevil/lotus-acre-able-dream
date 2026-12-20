@@ -40,6 +40,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val lyricsPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            vm.importLyricsForCurrentTrack(uri)
+        }
+    }
+
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -55,7 +66,8 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         vm.refreshPermissions()
         if (granted) {
-            vm.notify("Audio library access granted.")
+            vm.notify("Audio library access granted. Syncing music…")
+            vm.syncLibrary(forceFull = false, silent = false)
         } else {
             vm.notify("Audio permission denied. You can still pick files or open Settings.")
         }
@@ -69,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 vm = vm,
                 onPickFiles = { filePicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
+                onImportLyrics = { lyricsPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
                 onRequestNotifications = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -88,7 +101,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        vm.refreshPermissions()
+        vm.onAppResumed()
     }
 
     override fun onStop() {

@@ -51,9 +51,11 @@ import com.example.data.Accent
 import com.example.data.ArtworkSize
 import com.example.data.DensityMode
 import com.example.data.HomeSection
+import com.example.data.LyricsHighlightStyle
 import com.example.data.MiniStyle
 import com.example.data.NavId
 import com.example.data.NavIndicator
+import com.example.data.NavSpringStyle
 import com.example.data.NavStyle
 import com.example.data.PlayerBg
 import com.example.data.PlayerStyle
@@ -65,6 +67,7 @@ import com.example.data.SettingsPage
 import com.example.data.SortDir
 import com.example.data.SortKey
 import com.example.data.SurfaceStyle
+import com.example.data.SyncPhase
 import com.example.data.TextScaleMode
 import com.example.data.ThumbSize
 import com.example.data.TransportStyle
@@ -72,9 +75,13 @@ import com.example.data.ViewMode
 import com.example.data.groupFolders
 import com.example.data.moveItem
 import com.example.data.speedLabel
+import com.example.playback.EqPresets
 import com.example.ui.VelourUiState
 import com.example.ui.VelourViewModel
 import com.example.ui.theme.Velour
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -222,6 +229,241 @@ fun SettingsDetailView(
                     )
                 }
 
+                SettingsPage.SYNC -> {
+                    val sync = state.syncStatus
+                    val isScanning = sync.phase == SyncPhase.SCANNING
+                    val canSync = perms.mediaAudioGranted || perms.allFilesGranted
+                    val shape = RoundedCornerShape(t.cardRadius)
+                    val lastSyncLabel = remember(sync.lastSyncAt) {
+                        if (sync.lastSyncAt <= 0L) "Never"
+                        else SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(sync.lastSyncAt))
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(t.surface)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = when (sync.phase) {
+                                    SyncPhase.SCANNING -> "Syncing…"
+                                    SyncPhase.ERROR -> "Sync error"
+                                    SyncPhase.NO_PERMISSION -> "Permission needed"
+                                    else -> "Library sync"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = t.fg,
+                            )
+                            Text(
+                                text = lastSyncLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = t.muted,
+                            )
+                        }
+                        Text(sync.message, style = MaterialTheme.typography.bodyMedium, color = t.muted)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            SyncStatItem("Found", sync.totalDiscovered.toString())
+                            SyncStatItem("Added", "+${sync.added}")
+                            SyncStatItem("Updated", sync.updated.toString())
+                            SyncStatItem("Missing", sync.missing.toString())
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (canSync) {
+                                Button(
+                                    enabled = !isScanning,
+                                    onClick = { vm.syncLibrary(forceFull = false, silent = false) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = t.accent, contentColor = t.accentInk),
+                                    shape = CircleShape,
+                                ) {
+                                    Text(if (isScanning) "Syncing…" else "Sync now")
+                                }
+                                OutlinedButton(
+                                    enabled = !isScanning,
+                                    onClick = { vm.syncLibrary(forceFull = true, silent = false) },
+                                    shape = CircleShape,
+                                ) {
+                                    Text("Full rescan", color = t.fg)
+                                }
+                            } else {
+                                Button(
+                                    onClick = { vm.open(Screen.SettingsDetail(SettingsPage.PERMISSIONS)) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = t.accent, contentColor = t.accentInk),
+                                    shape = CircleShape,
+                                ) {
+                                    Text("Grant audio access")
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    SettingToggleRow(
+                        label = "Automatic music sync",
+                        detail = "Keep your library updated without copying audio files.",
+                        checked = s.autoSyncEnabled,
+                        onToggle = { v -> vm.patchSettings { it.copy(autoSyncEnabled = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Sync on launch",
+                        detail = "Run a fast incremental MediaStore check when opening the app.",
+                        checked = s.syncOnLaunch,
+                        onToggle = { v -> vm.patchSettings { it.copy(syncOnLaunch = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Sync on resume",
+                        detail = "Check for new or renamed tracks when returning to the app.",
+                        checked = s.syncOnResume,
+                        onToggle = { v -> vm.patchSettings { it.copy(syncOnResume = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Watch device media changes",
+                        detail = "Use a debounced MediaStore observer for live library updates.",
+                        checked = s.syncMediaObserver,
+                        onToggle = { v -> vm.patchSettings { it.copy(syncMediaObserver = v) } },
+                    )
+
+                    val rootDir = remember { Environment.getExternalStorageDirectory().absolutePath }
+                    val quickDirs = remember(rootDir) {
+                        listOf(
+                            "Music" to "$rootDir/${Environment.DIRECTORY_MUSIC}",
+                            "Download" to "$rootDir/${Environment.DIRECTORY_DOWNLOADS}",
+                            "Documents" to "$rootDir/${Environment.DIRECTORY_DOCUMENTS}",
+                            "Audio" to "$rootDir/Audio",
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Sync folders", style = MaterialTheme.typography.bodyLarge, color = t.fg)
+                        if (s.syncFolders.isNotEmpty()) {
+                            TextButton(onClick = vm::clearSyncFolders) {
+                                Text("All folders", color = t.accent)
+                            }
+                        }
+                    }
+                    Text(
+                        text = if (s.syncFolders.isEmpty()) "Scanning all accessible audio folders."
+                        else "Limiting scans to ${s.syncFolders.size} selected folder(s).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = t.muted,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        quickDirs.forEach { (label, fullPath) ->
+                            val clean = fullPath.trimEnd('/')
+                            val active = clean in s.syncFolders
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (active) t.accent else t.surface2)
+                                    .clickable { vm.toggleSyncFolder(clean) }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                            ) {
+                                Text(label, style = MaterialTheme.typography.bodyMedium, color = if (active) t.accentInk else t.muted)
+                            }
+                        }
+                    }
+                }
+
+                SettingsPage.EQUALIZER -> {
+                    val eq = state.eqConfig
+                    val caps = state.eqCapabilities
+                    val presetName = EqPresets.byKey(eq.presetKey)?.label
+                        ?: eq.customPresets.firstOrNull { it.id == eq.presetKey }?.name
+                        ?: "Custom"
+                    val shape = RoundedCornerShape(t.cardRadius)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(t.surface)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Hardware Equalizer", style = MaterialTheme.typography.titleMedium, color = t.fg)
+                        Text(
+                            text = if (caps.eqSupported) "${caps.bandCount}-band DSP ready · Preset: $presetName"
+                            else "Preset: $presetName · Plays live once a track starts",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = t.muted,
+                        )
+                        Button(
+                            onClick = { vm.open(Screen.Equalizer) },
+                            colors = ButtonDefaults.buttonColors(containerColor = t.accent, contentColor = t.accentInk),
+                            shape = CircleShape,
+                        ) {
+                            Text("Open equalizer studio")
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SettingToggleRow(
+                        label = "Enable equalizer",
+                        detail = "Applies bands, Bass Boost, Virtualizer, and Loudness to playback.",
+                        checked = eq.enabled,
+                        onToggle = { enabled -> vm.updateEqConfig { it.copy(enabled = enabled) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Quick preset",
+                        selected = eq.presetKey,
+                        options = EqPresets.BUILT_IN.map { it.key to it.label },
+                        onSelect = { key -> vm.applyBuiltInEqPreset(key) },
+                    )
+                }
+
+                SettingsPage.LYRICS -> {
+                    SettingToggleRow(
+                        label = "Auto-detect local lyrics",
+                        detail = "Checks linked files, sidecar .lrc, common lyrics folders, and embedded ID3 tags.",
+                        checked = s.lyricsAutoDetect,
+                        onToggle = { v -> vm.patchSettings { it.copy(lyricsAutoDetect = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Auto-scroll synced lyrics",
+                        detail = "Keeps the active lyric centered while pausing during manual scrolling.",
+                        checked = s.lyricsAutoScroll,
+                        onToggle = { v -> vm.patchSettings { it.copy(lyricsAutoScroll = v) } },
+                    )
+                    SettingSliderRow(
+                        label = "Lyrics font size",
+                        detail = "${s.lyricsFontSize} sp",
+                        value = s.lyricsFontSize.toFloat(),
+                        range = 14f..28f,
+                        onChange = { v -> vm.patchSettings { it.copy(lyricsFontSize = v.roundToInt()) } },
+                    )
+                    SettingChoiceRow(
+                        label = "Highlight style",
+                        selected = s.lyricsHighlightStyle,
+                        options = LyricsHighlightStyle.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(lyricsHighlightStyle = v) } },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { vm.open(Screen.Lyrics) },
+                        shape = CircleShape,
+                    ) {
+                        Text("Open lyrics view", color = t.fg)
+                    }
+                }
+
                 SettingsPage.PERMISSIONS -> {
                     Text(
                         "Permissions update automatically when you return from Android Settings.",
@@ -243,7 +485,7 @@ fun SettingsDetailView(
                     Spacer(Modifier.height(10.dp))
                     PermissionCardRow(
                         title = "Manage All Files Access",
-                        description = "Special access allowing Velour's built-in file manager to browse, organize, copy, move, and delete files across shared storage.",
+                        description = "Special access allowing Whisper's built-in file manager to browse, organize, copy, move, and delete files across shared storage.",
                         granted = perms.allFilesGranted,
                         primaryLabel = if (perms.allFilesGranted) "Manage" else "Allow access",
                         onPrimary = onOpenAllFilesSettings,
@@ -461,6 +703,19 @@ fun SettingsDetailView(
                         checked = s.navHaptics,
                         onToggle = { v -> vm.patchSettings { it.copy(navHaptics = v) } },
                     )
+                    SettingChoiceRow(
+                        label = "Spring feel",
+                        detail = "Adjusts snap responsiveness when releasing a dragged tab.",
+                        selected = s.navSpringStyle,
+                        options = NavSpringStyle.entries.map { it to it.label },
+                        onSelect = { v -> vm.patchSettings { it.copy(navSpringStyle = v) } },
+                    )
+                    SettingToggleRow(
+                        label = "Drag indicator glow",
+                        detail = "Shows a subtle accent halo while sliding across the bar.",
+                        checked = s.navGlowEnabled,
+                        onToggle = { v -> vm.patchSettings { it.copy(navGlowEnabled = v) } },
+                    )
                 }
 
                 SettingsPage.PLAYBACK -> {
@@ -562,7 +817,7 @@ fun SettingsDetailView(
                         onClick = {
                             vm.ask(
                                 title = "Clear the whole library?",
-                                body = "Imported songs and cached audio in Velour will be removed. Your original device files are untouched.",
+                                body = "Imported songs and cached audio in Whisper will be removed. Your original device files are untouched.",
                                 confirm = "Clear library",
                                 danger = true,
                                 run = vm::clearLibrary,
@@ -576,7 +831,7 @@ fun SettingsDetailView(
                 SettingsPage.PERFORMANCE -> {
                     SettingToggleRow(
                         label = "Reduce animations",
-                        detail = "Slows or disables ambient motion across Velour.",
+                        detail = "Slows or disables ambient motion across Whisper.",
                         checked = s.reduceMotion,
                         onToggle = { v -> vm.patchSettings { it.copy(reduceMotion = v) } },
                     )
@@ -842,5 +1097,14 @@ private fun PermissionCardRow(
                 Text("System settings", color = t.fg)
             }
         }
+    }
+}
+
+@Composable
+private fun SyncStatItem(label: String, value: String) {
+    val t = Velour.tokens
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium, color = t.fg)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = t.muted)
     }
 }

@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Velour"
+rootProject.name = "Whisper"
 include(":app")

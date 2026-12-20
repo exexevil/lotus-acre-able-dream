@@ -1,6 +1,6 @@
 {
-  "name": "Velour",
-  "description": "An offline listening room and customizable local music player with built-in playable sketches, playlists, ambient artwork tinting, and deep appearance controls.",
+  "name": "𝚆𝚑𝚒𝚜𝚙𝚎𝚛",
+  "description": "An offline listening room and local Android music player with automatic MediaStore library sync, hardware-integrated equalizer, synced offline .lrc lyrics, storage file browser, and finger-following navigation.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

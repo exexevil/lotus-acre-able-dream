@@ -149,6 +149,26 @@ enum class NavIndicator(val key: String, val label: String) {
     }
 }
 
+enum class NavSpringStyle(val key: String, val label: String) {
+    SNAPPY("snappy", "Snappy"),
+    SMOOTH("smooth", "Smooth"),
+    SOFT("soft", "Soft");
+
+    companion object {
+        fun fromKey(k: String?): NavSpringStyle = entries.firstOrNull { it.key == k } ?: SNAPPY
+    }
+}
+
+enum class LyricsHighlightStyle(val key: String, val label: String) {
+    GLOW("glow", "Glow"),
+    BOLD("bold", "Bold"),
+    ACCENT("accent", "Accent");
+
+    companion object {
+        fun fromKey(k: String?): LyricsHighlightStyle = entries.firstOrNull { it.key == k } ?: GLOW
+    }
+}
+
 enum class SortKey(val key: String, val label: String) {
     TITLE("title", "Title"),
     ARTIST("artist", "Artist"),
@@ -204,12 +224,15 @@ enum class HomeSection(val key: String, val label: String) {
 
 enum class SettingsPage(val key: String, val label: String, val detail: String) {
     APPEARANCE("appearance", "Appearance", "Glass, accent, type, density"),
+    SYNC("sync", "Music sync", "Auto-detect, folders, sync status"),
+    EQUALIZER("equalizer", "Equalizer", "Bands, presets, bass boost, virtualizer"),
+    LYRICS("lyrics", "Lyrics", "Local .lrc detection, font size, scroll"),
     PERMISSIONS("permissions", "Permissions", "Notifications, all files, media audio"),
     STORAGE("storage", "Storage & files", "File browser, thumbnails, scanning"),
     HOME("home", "Home", "Sections, order, artwork size"),
     PLAYER("player", "Player", "Layout, motion, controls"),
     MINI("mini", "Mini player", "Style and what stays visible"),
-    NAVIGATION("navigation", "Navigation", "Bar items, drag gesture, animation"),
+    NAVIGATION("navigation", "Navigation", "Bar items, drag physics, haptics"),
     PLAYBACK("playback", "Playback", "Resume, speed, shuffle, repeat"),
     LIBRARY("library", "Library", "Files, folders, sorting"),
     PERFORMANCE("performance", "Performance", "Motion, artwork, thumbnail cache"),
@@ -237,8 +260,15 @@ data class Track(
     val lastPlayed: Long,
     val lastPosition: Double,
     val favorite: Boolean,
-    val origin: String, // "file"
+    val origin: String, // "file" or "mediastore"
     val artPath: String?,
+    val sourcePath: String? = null,
+    val mediaId: Long? = null,
+    val dateModified: Long = 0L,
+    val sizeBytes: Long = 0L,
+    val isMissing: Boolean = false,
+    val lyricsPath: String? = null,
+    val lyricsSource: String? = null,
 )
 
 @Immutable
@@ -264,6 +294,8 @@ sealed interface Screen {
     data object Favorites : Screen
     data class Mix(val mix: MixKind) : Screen
     data object Search : Screen
+    data object Equalizer : Screen
+    data object Lyrics : Screen
     data object SettingsHome : Screen
     data class SettingsDetail(val page: SettingsPage) : Screen
 }
@@ -317,6 +349,8 @@ data class Settings(
     val navDragEnabled: Boolean = true,
     val navAnimations: Boolean = true,
     val navHaptics: Boolean = true,
+    val navSpringStyle: NavSpringStyle = NavSpringStyle.SNAPPY,
+    val navGlowEnabled: Boolean = true,
     val shuffleDefault: Boolean = false,
     val repeatDefault: RepeatMode = RepeatMode.OFF,
     val resumeOnLaunch: Boolean = false,
@@ -333,6 +367,17 @@ data class Settings(
     val hiddenFolders: List<String> = emptyList(),
     val sort: SortKey = SortKey.TITLE,
     val sortDir: SortDir = SortDir.ASC,
+    // Automatic music sync preferences
+    val autoSyncEnabled: Boolean = true,
+    val syncOnLaunch: Boolean = true,
+    val syncOnResume: Boolean = true,
+    val syncMediaObserver: Boolean = true,
+    val syncFolders: List<String> = emptyList(), // empty = all accessible music directories
+    // Local lyrics preferences
+    val lyricsAutoDetect: Boolean = true,
+    val lyricsFontSize: Int = 20,
+    val lyricsHighlightStyle: LyricsHighlightStyle = LyricsHighlightStyle.GLOW,
+    val lyricsAutoScroll: Boolean = true,
 )
 
 @Immutable

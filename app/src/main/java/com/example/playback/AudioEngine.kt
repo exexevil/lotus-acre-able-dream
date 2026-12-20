@@ -37,6 +37,7 @@ class AudioEngine(
     private val onProgressSave: (String, Double) -> Unit,
     private val onPlayed: (String) -> Unit,
     private val onStateChangedForNotification: (hasTrack: Boolean, isPlaying: Boolean) -> Unit,
+    val effectsEngine: AudioEffectsEngine = AudioEffectsEngine(),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -267,8 +268,16 @@ class AudioEngine(
         }
 
         val file = resolveAudioFile(id)
-        if (!file.exists() || file.length() <= 0L) {
-            error = "This audio is no longer available."
+        val trackMeta = resolveTrack(id)
+        val mediaUri = trackMeta?.mediaId?.takeIf { it > 0L }?.let { mid ->
+            android.content.ContentUris.withAppendedId(
+                android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                mid,
+            )
+        }
+        val canPlayFile = file.exists() && file.length() > 0L
+        if (!canPlayFile && mediaUri == null) {
+            error = "This audio file is missing on device."
             playing = false
             emit()
             if (autoplay && index < queueIds.lastIndex) {
@@ -298,6 +307,8 @@ class AudioEngine(
         mp.setOnPreparedListener { readyMp ->
             if (token != loadToken) return@setOnPreparedListener
             prepared = true
+            // Attach real native Equalizer/BassBoost/Virtualizer/LoudnessEnhancer to active session
+            runCatching { effectsEngine.attachToSession(readyMp.audioSessionId) }
             val seekTo = pendingSeekSec
             pendingSeekSec = null
             if (seekTo != null && seekTo > 0.0) {
@@ -369,15 +380,35 @@ class AudioEngine(
         }
 
         try {
-            mp.setDataSource(file.absolutePath)
+            if (canPlayFile) {
+                mp.setDataSource(file.absolutePath)
+            } else if (mediaUri != null) {
+                mp.setDataSource(context, mediaUri)
+            }
             mediaPlayer = mp
             emit()
             mp.prepareAsync()
         } catch (_: Throwable) {
-            error = "This audio couldn't be played."
-            playing = false
-            releasePlayer()
-            emit()
+            // Fall back to MediaStore content URI when direct file path fails under scoped storage
+            try {
+                if (canPlayFile && mediaUri != null) {
+                    mp.reset()
+                    mp.setDataSource(context, mediaUri)
+                    mediaPlayer = mp
+                    emit()
+                    mp.prepareAsync()
+                } else {
+                    error = "This audio couldn't be played."
+                    playing = false
+                    releasePlayer()
+                    emit()
+                }
+            } catch (_: Throwable) {
+                error = "This audio couldn't be played."
+                playing = false
+                releasePlayer()
+                emit()
+            }
         }
     }
 
@@ -590,6 +621,7 @@ class AudioEngine(
 
     fun release() {
         releasePlayer()
+        effectsEngine.release()
         abandonAudioFocus()
         mediaSession.isActive = false
         mediaSession.release()
