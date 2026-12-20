@@ -117,4 +117,100 @@ class VelourUpgradeTest {
         assertEquals(MotionIntensity.SUBTLE, MotionIntensity.fromKey("unknown"))
         assertEquals(ArtworkTransitionStyle.CROSSFADE, ArtworkTransitionStyle.fromKey("unknown"))
     }
+
+    @Test
+    fun dismissPlayer_requires70PercentDistanceOrDeliberateFling() {
+        val height = 1000f
+        val minDisp = 90f
+        // Less than 70% and slow -> do NOT dismiss
+        assertFalse(
+            com.example.data.shouldDismissPlayer(
+                dragDistancePx = 650f,
+                containerHeightPx = height,
+                velocityYPxPerSec = 400f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+        // Exactly 70% -> dismiss
+        assertTrue(
+            com.example.data.shouldDismissPlayer(
+                dragDistancePx = 700f,
+                containerHeightPx = height,
+                velocityYPxPerSec = 0f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+        // Small accidental downward flick with high velocity -> do NOT dismiss
+        assertFalse(
+            com.example.data.shouldDismissPlayer(
+                dragDistancePx = 40f,
+                containerHeightPx = height,
+                velocityYPxPerSec = 2500f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+        // Deliberate fast downward fling after minimum displacement -> dismiss
+        assertTrue(
+            com.example.data.shouldDismissPlayer(
+                dragDistancePx = 150f,
+                containerHeightPx = height,
+                velocityYPxPerSec = 1800f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+    }
+
+    @Test
+    fun expandPlayer_requiresDistanceOrDeliberateUpwardFling() {
+        val travel = 1000f
+        val minDisp = 80f
+        assertFalse(
+            com.example.data.shouldExpandPlayer(
+                upwardDistancePx = 120f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 300f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+        assertTrue(
+            com.example.data.shouldExpandPlayer(
+                upwardDistancePx = 300f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 100f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+        assertTrue(
+            com.example.data.shouldExpandPlayer(
+                upwardDistancePx = 110f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 1200f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+        assertFalse(
+            com.example.data.shouldExpandPlayer(
+                upwardDistancePx = 30f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 1600f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+    }
+
+    @Test
+    fun newEnumsAndIndependentDefaults_preserveBackwardCompatibility() {
+        assertEquals(com.example.data.PlayerBg.AMBIENT, com.example.data.PlayerBg.fromKey("unknown"))
+        assertEquals(com.example.data.PlayerBg.OBSIDIAN, com.example.data.PlayerBg.fromKey("obsidian"))
+        assertEquals(com.example.data.PlayerBg.AURORA, com.example.data.PlayerBg.fromKey("aurora"))
+        assertEquals(com.example.data.PlayerBgPreset.ARTWORK, com.example.data.PlayerBgPreset.fromKey("unknown"))
+        assertEquals(com.example.data.MiniStyle.CLEAR_GLASS, com.example.data.MiniStyle.fromKey("clear_glass"))
+        assertEquals(com.example.data.MiniStyle.FROSTED, com.example.data.MiniStyle.fromKey("frosted"))
+        val d = Settings()
+        assertFalse(d.allFilesFlowCompleted)
+        assertTrue(d.miniOpacity in 0.18f..0.98f)
+        assertTrue(d.navOpacity in 0.18f..0.98f)
+        assertTrue(d.miniBottomGap >= 0)
+    }
 }
+

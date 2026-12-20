@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -66,6 +67,7 @@ import com.example.data.NavIndicator
 import com.example.data.NavSpringStyle
 import com.example.data.NavStyle
 import com.example.data.PlayerBg
+import com.example.data.PlayerBgPreset
 import com.example.data.PlayerStyle
 import com.example.data.ProgressStyle
 import com.example.data.RepeatMode
@@ -86,6 +88,7 @@ import com.example.data.speedLabel
 import com.example.playback.EqPresets
 import com.example.ui.VelourUiState
 import com.example.ui.VelourViewModel
+import com.example.ui.components.PlayerLivePreview
 import com.example.ui.theme.Velour
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -204,6 +207,199 @@ fun SettingsDetailView(
         if (page == SettingsPage.STORAGE || page == SettingsPage.PERFORMANCE) vm.refreshThumbCacheSize()
     }
     val folders = remember(state.tracks) { groupFolders(state.tracks) }
+
+    if (page == SettingsPage.PLAYER) {
+        val currentTrack = state.playback.trackId?.let { state.trackById[it] }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val compactPreview = maxHeight < 680.dp
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Pinned compact header + live preview that stays visible while scrolling controls below
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(t.bg)
+                        .padding(
+                            start = t.pagePaddingX,
+                            end = t.pagePaddingX,
+                            top = 12.dp,
+                            bottom = 12.dp,
+                        ),
+                ) {
+                    SettingsBackLink(onBack = vm::back)
+                    Spacer(Modifier.height(4.dp))
+                    Text(page.label, style = MaterialTheme.typography.headlineMedium, color = t.fg)
+                    Spacer(Modifier.height(10.dp))
+                    PlayerLivePreview(
+                        settings = s,
+                        track = currentTrack,
+                        isPlaying = state.playback.playing,
+                        artRevision = state.artRevision,
+                        compactHeight = compactPreview,
+                    )
+                }
+                HorizontalDivider(color = t.line)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(
+                        start = t.pagePaddingX,
+                        end = t.pagePaddingX,
+                        top = 6.dp,
+                        bottom = 36.dp,
+                    ),
+                ) {
+                    item {
+                        SettingGroupHeader("Layout & controls")
+                        SettingChoiceRow(
+                            label = "Style",
+                            selected = s.playerStyle,
+                            options = PlayerStyle.entries.map { it to it.label },
+                            onSelect = { v -> vm.patchSettings { it.copy(playerStyle = v) } },
+                        )
+                        SettingChoiceRow(
+                            label = "Artwork size",
+                            selected = s.artworkSize,
+                            options = ArtworkSize.entries.map { it to it.label },
+                            onSelect = { v -> vm.patchSettings { it.copy(artworkSize = v) } },
+                        )
+                        SettingChoiceRow(
+                            label = "Progress",
+                            selected = s.progressStyle,
+                            options = ProgressStyle.entries.map { it to it.label },
+                            onSelect = { v -> vm.patchSettings { it.copy(progressStyle = v) } },
+                        )
+                        SettingChoiceRow(
+                            label = "Buttons",
+                            selected = s.transportStyle,
+                            options = TransportStyle.entries.map { it to it.label },
+                            onSelect = { v -> vm.patchSettings { it.copy(transportStyle = v) } },
+                        )
+                        SettingToggleRow("Shuffle button", checked = s.showShuffle) { v -> vm.patchSettings { it.copy(showShuffle = v) } }
+                        SettingToggleRow("Repeat button", checked = s.showRepeat) { v -> vm.patchSettings { it.copy(showRepeat = v) } }
+                        SettingToggleRow("Favorite button", checked = s.showFavorite) { v -> vm.patchSettings { it.copy(showFavorite = v) } }
+
+                        SettingGroupHeader("Player background")
+                        SettingChoiceRow(
+                            label = "Style",
+                            detail = "Customize the player backdrop without changing the global app theme.",
+                            selected = s.playerBg,
+                            options = PlayerBg.entries.map { it to it.label },
+                            onSelect = { v -> vm.patchSettings { it.copy(playerBg = v) } },
+                        )
+                        SettingChoiceRow(
+                            label = "Color tone",
+                            selected = s.playerBgPreset,
+                            options = PlayerBgPreset.entries.map { it to it.label },
+                            onSelect = { v -> vm.patchSettings { it.copy(playerBgPreset = v) } },
+                        )
+                        SettingSliderRow(
+                            label = "Background opacity",
+                            detail = "${(s.playerBgOpacity * 100).roundToInt()}%",
+                            value = s.playerBgOpacity,
+                            range = 0.65f..1.0f,
+                            onChange = { v -> vm.patchSettings { it.copy(playerBgOpacity = v) } },
+                        )
+                        SettingSliderRow(
+                            label = "Gradient intensity",
+                            detail = "${(s.playerGradientIntensity * 100).roundToInt()}%",
+                            value = s.playerGradientIntensity,
+                            range = 0f..1f,
+                            onChange = { v -> vm.patchSettings { it.copy(playerGradientIntensity = v) } },
+                        )
+                        SettingSliderRow(
+                            label = "Ambient lighting",
+                            detail = "${(s.playerAmbientIntensity * 100).roundToInt()}%",
+                            value = s.playerAmbientIntensity,
+                            range = 0f..1f,
+                            onChange = { v -> vm.patchSettings { it.copy(playerAmbientIntensity = v) } },
+                        )
+
+                        SettingGroupHeader("Full-screen gestures")
+                        SettingToggleRow(
+                            label = "Vertical volume gesture",
+                            detail = "Swipe up or down over album artwork to adjust media volume.",
+                            checked = s.playerVolumeGesture,
+                            onToggle = { v -> vm.patchSettings { it.copy(playerVolumeGesture = v) } },
+                        )
+                        SettingToggleRow(
+                            label = "Horizontal track swipe",
+                            detail = "Swipe left for next track, right for previous on artwork.",
+                            checked = s.playerSwipeTrack,
+                            onToggle = { v -> vm.patchSettings { it.copy(playerSwipeTrack = v) } },
+                        )
+                        SettingToggleRow(
+                            label = "Downward swipe to minimize",
+                            detail = "Drag down from the header or upper artwork strip (70% or fast fling).",
+                            checked = s.playerSwipeDownDismiss,
+                            onToggle = { v -> vm.patchSettings { it.copy(playerSwipeDownDismiss = v) } },
+                        )
+                        SettingToggleRow(
+                            label = "Double-tap artwork to play/pause",
+                            checked = s.playerDoubleTapPlayPause,
+                            onToggle = { v -> vm.patchSettings { it.copy(playerDoubleTapPlayPause = v) } },
+                        )
+                        SettingToggleRow(
+                            label = "Long-press artwork for track menu",
+                            checked = s.playerLongPressMenu,
+                            onToggle = { v -> vm.patchSettings { it.copy(playerLongPressMenu = v) } },
+                        )
+                        SettingChoiceRow(
+                            label = "Gesture sensitivity",
+                            detail = "Adjusts swipe distance thresholds across player gestures.",
+                            selected = s.gestureSensitivity,
+                            options = GestureSensitivity.entries.map { it to it.label },
+                            onSelect = { v -> vm.patchSettings { it.copy(gestureSensitivity = v) } },
+                        )
+                        SettingToggleRow(
+                            label = "Gesture haptics",
+                            detail = "Subtle tactile ticks for volume steps, skips, and dismiss.",
+                            checked = s.gestureHaptics,
+                            onToggle = { v -> vm.patchSettings { it.copy(gestureHaptics = v) } },
+                        )
+                        SettingToggleRow(
+                            label = "Show glass volume indicator",
+                            checked = s.showVolumeIndicator,
+                            onToggle = { v -> vm.patchSettings { it.copy(showVolumeIndicator = v) } },
+                        )
+
+                        SettingGroupHeader("Visual experience")
+                        SettingToggleRow(
+                            label = "Player motion",
+                            detail = "Lightweight playback-aware glow and breath animation. No audio capture.",
+                            checked = s.playerMotionEnabled,
+                            onToggle = { v -> vm.patchSettings { it.copy(playerMotionEnabled = v) } },
+                        )
+                        SettingChoiceRow(
+                            label = "Animation intensity",
+                            selected = s.motionIntensity,
+                            options = MotionIntensity.entries.map { it to it.label },
+                            onSelect = { v -> vm.patchSettings { it.copy(motionIntensity = v) } },
+                        )
+                        SettingToggleRow(
+                            label = "Artwork ambient glow",
+                            checked = s.artworkGlow,
+                            onToggle = { v -> vm.patchSettings { it.copy(artworkGlow = v) } },
+                        )
+                        SettingChoiceRow(
+                            label = "Artwork transition",
+                            selected = s.artworkTransitionStyle,
+                            options = ArtworkTransitionStyle.entries.map { it to it.label },
+                            onSelect = { v -> vm.patchSettings { it.copy(artworkTransitionStyle = v) } },
+                        )
+                        SettingToggleRow(
+                            label = "Gradient motion",
+                            detail = "Pauses when paused, closed, or when reduce motion is active.",
+                            checked = s.gradientAnim,
+                            onToggle = { v -> vm.patchSettings { it.copy(gradientAnim = v) } },
+                        )
+                        SettingToggleRow("Ambient artwork tint", checked = s.ambient) { v -> vm.patchSettings { it.copy(ambient = v) } }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -637,127 +833,13 @@ fun SettingsDetailView(
                     )
                 }
 
-                SettingsPage.PLAYER -> {
-                    SettingGroupHeader("Layout & controls")
-                    SettingChoiceRow(
-                        label = "Style",
-                        selected = s.playerStyle,
-                        options = PlayerStyle.entries.map { it to it.label },
-                        onSelect = { v -> vm.patchSettings { it.copy(playerStyle = v) } },
-                    )
-                    SettingChoiceRow(
-                        label = "Artwork size",
-                        selected = s.artworkSize,
-                        options = ArtworkSize.entries.map { it to it.label },
-                        onSelect = { v -> vm.patchSettings { it.copy(artworkSize = v) } },
-                    )
-                    SettingChoiceRow(
-                        label = "Background",
-                        selected = s.playerBg,
-                        options = PlayerBg.entries.map { it to it.label },
-                        onSelect = { v -> vm.patchSettings { it.copy(playerBg = v) } },
-                    )
-                    SettingChoiceRow(
-                        label = "Progress",
-                        selected = s.progressStyle,
-                        options = ProgressStyle.entries.map { it to it.label },
-                        onSelect = { v -> vm.patchSettings { it.copy(progressStyle = v) } },
-                    )
-                    SettingChoiceRow(
-                        label = "Buttons",
-                        selected = s.transportStyle,
-                        options = TransportStyle.entries.map { it to it.label },
-                        onSelect = { v -> vm.patchSettings { it.copy(transportStyle = v) } },
-                    )
-                    SettingToggleRow("Shuffle button", checked = s.showShuffle) { v -> vm.patchSettings { it.copy(showShuffle = v) } }
-                    SettingToggleRow("Repeat button", checked = s.showRepeat) { v -> vm.patchSettings { it.copy(showRepeat = v) } }
-                    SettingToggleRow("Favorite button", checked = s.showFavorite) { v -> vm.patchSettings { it.copy(showFavorite = v) } }
-
-                    SettingGroupHeader("Full-screen gestures")
-                    SettingToggleRow(
-                        label = "Vertical volume gesture",
-                        detail = "Swipe up or down over album artwork to adjust media volume.",
-                        checked = s.playerVolumeGesture,
-                        onToggle = { v -> vm.patchSettings { it.copy(playerVolumeGesture = v) } },
-                    )
-                    SettingToggleRow(
-                        label = "Horizontal track swipe",
-                        detail = "Swipe left for next track, right for previous on artwork.",
-                        checked = s.playerSwipeTrack,
-                        onToggle = { v -> vm.patchSettings { it.copy(playerSwipeTrack = v) } },
-                    )
-                    SettingToggleRow(
-                        label = "Downward swipe to minimize",
-                        detail = "Drag down from the top header or handle to close the player.",
-                        checked = s.playerSwipeDownDismiss,
-                        onToggle = { v -> vm.patchSettings { it.copy(playerSwipeDownDismiss = v) } },
-                    )
-                    SettingToggleRow(
-                        label = "Double-tap artwork to play/pause",
-                        checked = s.playerDoubleTapPlayPause,
-                        onToggle = { v -> vm.patchSettings { it.copy(playerDoubleTapPlayPause = v) } },
-                    )
-                    SettingToggleRow(
-                        label = "Long-press artwork for track menu",
-                        checked = s.playerLongPressMenu,
-                        onToggle = { v -> vm.patchSettings { it.copy(playerLongPressMenu = v) } },
-                    )
-                    SettingChoiceRow(
-                        label = "Gesture sensitivity",
-                        detail = "Adjusts swipe distance thresholds across player gestures.",
-                        selected = s.gestureSensitivity,
-                        options = GestureSensitivity.entries.map { it to it.label },
-                        onSelect = { v -> vm.patchSettings { it.copy(gestureSensitivity = v) } },
-                    )
-                    SettingToggleRow(
-                        label = "Gesture haptics",
-                        detail = "Subtle tactile ticks for volume steps, skips, and dismiss.",
-                        checked = s.gestureHaptics,
-                        onToggle = { v -> vm.patchSettings { it.copy(gestureHaptics = v) } },
-                    )
-                    SettingToggleRow(
-                        label = "Show glass volume indicator",
-                        checked = s.showVolumeIndicator,
-                        onToggle = { v -> vm.patchSettings { it.copy(showVolumeIndicator = v) } },
-                    )
-
-                    SettingGroupHeader("Visual experience")
-                    SettingToggleRow(
-                        label = "Player motion",
-                        detail = "Lightweight playback-aware glow and breath animation. No audio capture.",
-                        checked = s.playerMotionEnabled,
-                        onToggle = { v -> vm.patchSettings { it.copy(playerMotionEnabled = v) } },
-                    )
-                    SettingChoiceRow(
-                        label = "Animation intensity",
-                        selected = s.motionIntensity,
-                        options = MotionIntensity.entries.map { it to it.label },
-                        onSelect = { v -> vm.patchSettings { it.copy(motionIntensity = v) } },
-                    )
-                    SettingToggleRow(
-                        label = "Artwork ambient glow",
-                        checked = s.artworkGlow,
-                        onToggle = { v -> vm.patchSettings { it.copy(artworkGlow = v) } },
-                    )
-                    SettingChoiceRow(
-                        label = "Artwork transition",
-                        selected = s.artworkTransitionStyle,
-                        options = ArtworkTransitionStyle.entries.map { it to it.label },
-                        onSelect = { v -> vm.patchSettings { it.copy(artworkTransitionStyle = v) } },
-                    )
-                    SettingToggleRow(
-                        label = "Gradient motion",
-                        detail = "Pauses when paused, closed, or when reduce motion is active.",
-                        checked = s.gradientAnim,
-                        onToggle = { v -> vm.patchSettings { it.copy(gradientAnim = v) } },
-                    )
-                    SettingToggleRow("Ambient artwork tint", checked = s.ambient) { v -> vm.patchSettings { it.copy(ambient = v) } }
-                }
+                SettingsPage.PLAYER -> Unit
 
                 SettingsPage.MINI -> {
-                    SettingGroupHeader("Appearance")
+                    SettingGroupHeader("Glass appearance")
                     SettingChoiceRow(
-                        label = "Style",
+                        label = "Surface style",
+                        detail = "Independent from your bottom navigation bar.",
                         selected = s.miniStyle,
                         options = MiniStyle.entries.map { it to it.label },
                         onSelect = { v -> vm.patchSettings { it.copy(miniStyle = v) } },
@@ -766,8 +848,38 @@ fun SettingsDetailView(
                         label = "Transparency",
                         detail = "${(s.miniOpacity * 100).roundToInt()}%",
                         value = s.miniOpacity,
-                        range = 0.45f..0.96f,
+                        range = 0.18f..0.98f,
                         onChange = { v -> vm.patchSettings { it.copy(miniOpacity = v) } },
+                    )
+                    SettingSliderRow(
+                        label = "Edge highlight",
+                        detail = "${(s.miniBorderAlpha * 100).roundToInt()}%",
+                        value = s.miniBorderAlpha,
+                        range = 0f..0.5f,
+                        onChange = { v -> vm.patchSettings { it.copy(miniBorderAlpha = v) } },
+                    )
+                    SettingSliderRow(
+                        label = "Corner radius",
+                        detail = "${s.miniCornerRadius}dp",
+                        value = s.miniCornerRadius.toFloat(),
+                        range = 12f..32f,
+                        onChange = { v -> vm.patchSettings { it.copy(miniCornerRadius = v.roundToInt()) } },
+                    )
+
+                    SettingGroupHeader("Floating layout")
+                    SettingSliderRow(
+                        label = "Gap above navigation bar",
+                        detail = "${s.miniBottomGap}dp",
+                        value = s.miniBottomGap.toFloat(),
+                        range = 0f..22f,
+                        onChange = { v -> vm.patchSettings { it.copy(miniBottomGap = v.roundToInt()) } },
+                    )
+                    SettingSliderRow(
+                        label = "Side margin",
+                        detail = "+${s.miniHorizontalInset}dp",
+                        value = s.miniHorizontalInset.toFloat(),
+                        range = 0f..16f,
+                        onChange = { v -> vm.patchSettings { it.copy(miniHorizontalInset = v.roundToInt()) } },
                     )
                     SettingToggleRow("Next button", checked = s.miniNext) { v -> vm.patchSettings { it.copy(miniNext = v) } }
                     SettingToggleRow("Progress line", checked = s.miniProgress) { v -> vm.patchSettings { it.copy(miniProgress = v) } }
@@ -841,11 +953,41 @@ fun SettingsDetailView(
                         )
                     }
                     SettingToggleRow("Labels", checked = s.navLabels) { v -> vm.patchSettings { it.copy(navLabels = v) } }
+                    SettingGroupHeader("Glass dock appearance")
                     SettingChoiceRow(
-                        label = "Bar style",
+                        label = "Dock style",
+                        detail = "Independent from the mini-player surface.",
                         selected = s.navStyle,
                         options = NavStyle.entries.map { it to it.label },
                         onSelect = { v -> vm.patchSettings { it.copy(navStyle = v) } },
+                    )
+                    SettingSliderRow(
+                        label = "Dock transparency",
+                        detail = "${(s.navOpacity * 100).roundToInt()}%",
+                        value = s.navOpacity,
+                        range = 0.18f..0.98f,
+                        onChange = { v -> vm.patchSettings { it.copy(navOpacity = v) } },
+                    )
+                    SettingSliderRow(
+                        label = "Edge highlight",
+                        detail = "${(s.navBorderAlpha * 100).roundToInt()}%",
+                        value = s.navBorderAlpha,
+                        range = 0f..0.5f,
+                        onChange = { v -> vm.patchSettings { it.copy(navBorderAlpha = v) } },
+                    )
+                    SettingSliderRow(
+                        label = "Corner radius",
+                        detail = "${s.navCornerRadius}dp",
+                        value = s.navCornerRadius.toFloat(),
+                        range = 14f..32f,
+                        onChange = { v -> vm.patchSettings { it.copy(navCornerRadius = v.roundToInt()) } },
+                    )
+                    SettingSliderRow(
+                        label = "Glass glow depth",
+                        detail = "${(s.navGlowIntensity * 100).roundToInt()}%",
+                        value = s.navGlowIntensity,
+                        range = 0.2f..1.0f,
+                        onChange = { v -> vm.patchSettings { it.copy(navGlowIntensity = v) } },
                     )
                     SettingChoiceRow(
                         label = "Active indicator",

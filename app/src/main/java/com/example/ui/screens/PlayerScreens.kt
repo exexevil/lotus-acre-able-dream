@@ -40,7 +40,6 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -59,6 +58,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -67,6 +67,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +82,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -95,15 +97,15 @@ import com.example.R
 import com.example.data.ArtworkSize
 import com.example.data.MiniStyle
 import com.example.data.MusicSheet
-import com.example.data.PlayerBg
 import com.example.data.PlayerStyle
 import com.example.data.ProgressStyle
 import com.example.data.RepeatMode
 import com.example.data.Screen
-import com.example.data.SurfaceStyle
 import com.example.data.Track
 import com.example.data.TransportStyle
 import com.example.data.formatClock
+import com.example.data.shouldDismissPlayer
+import com.example.data.shouldExpandPlayer
 import com.example.data.speedLabel
 import com.example.ui.VelourUiState
 import com.example.ui.VelourViewModel
@@ -113,6 +115,8 @@ import com.example.ui.components.FavIcon
 import com.example.ui.components.GlassGesturePill
 import com.example.ui.components.GlassVolumeIndicator
 import com.example.ui.components.MusicVolumeController
+import com.example.ui.components.PlayerBackgroundLayer
+import com.example.ui.components.PlayerExpansionState
 import com.example.ui.components.VelourIconButton
 import com.example.ui.theme.Velour
 import kotlinx.coroutines.Job
@@ -120,14 +124,56 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private enum class MiniDragAxis { NONE, HORIZONTAL, VERTICAL }
-private enum class ArtDragAxis { NONE, HORIZONTAL, VERTICAL }
+private enum class MiniDragAxis { NONE, HORIZONTAL, VERTICAL_EXPAND }
+private enum class ArtDragAxis { NONE, HORIZONTAL, VERTICAL_VOLUME, VERTICAL_DISMISS }
+
+/**
+ * Smooth frame-rate display interpolation between AudioEngine's 120ms position emissions.
+ * Snaps immediately on seeks (>0.35s jump), track changes, pause, or reduce-motion mode.
+ */
+@Composable
+private fun rememberSmoothProgress(
+    trackId: String,
+    reportedSec: Double,
+    durationSec: Double,
+    isPlaying: Boolean,
+    speed: Float,
+    active: Boolean,
+): Float {
+    val dur = durationSec.toFloat().coerceAtLeast(0.01f)
+    var displaySec by remember(trackId) { mutableFloatStateOf(reportedSec.toFloat().coerceIn(0f, dur)) }
+
+    LaunchedEffect(trackId, reportedSec, isPlaying, speed, active) {
+        val target = reportedSec.toFloat().coerceIn(0f, dur)
+        if (!isPlaying || !active || abs(displaySec - target) > 0.35f) {
+            displaySec = target
+        } else {
+            // Gently converge toward latest reported MediaPlayer position
+            displaySec = displaySec * 0.35f + target * 0.65f
+        }
+        if (isPlaying && active) {
+            var lastNs = 0L
+            while (true) {
+                val frameNs = withFrameNanos { it }
+                if (lastNs != 0L) {
+                    val dtSec = ((frameNs - lastNs) / 1_000_000_000.0f).coerceIn(0f, 0.08f)
+                    displaySec = (displaySec + dtSec * speed).coerceIn(0f, dur)
+                }
+                lastNs = frameNs
+            }
+        }
+    }
+    return displaySec.coerceIn(0f, dur)
+}
 
 @Composable
 fun MiniPlayer(
     state: VelourUiState,
     progressSec: Double,
+    expandState: PlayerExpansionState,
+    expandTravelPx: Float,
     vm: VelourViewModel,
+    modifier: Modifier = Modifier,
 ) {
     val track = state.playback.trackId?.let { state.trackById[it] } ?: return
     val t = Velour.tokens
@@ -140,14 +186,43 @@ fun MiniPlayer(
     val effects = !s.disableEffects && !s.reduceMotion
     val showNext = s.miniStyle != MiniStyle.MINIMAL && s.miniNext
     val showProgress = s.miniStyle != MiniStyle.MINIMAL && s.miniProgress
-    val pct = if (track.duration > 0.0) (progressSec / track.duration).toFloat().coerceIn(0f, 1f) else 0f
-    val corner = if (s.miniCompact || s.miniStyle == MiniStyle.MINIMAL) 16.dp else 24.dp
-    val shape = RoundedCornerShape(corner)
+    val smoothSec = rememberSmoothProgress(
+        trackId = track.id,
+        reportedSec = progressSec,
+        durationSec = track.duration,
+        isPlaying = pb.playing,
+        speed = pb.speed,
+        active = !state.playerOpen && !s.reduceMotion,
+    )
+    val pct = if (track.duration > 0.0) (smoothSec / track.duration).coerceIn(0.0, 1.0).toFloat() else 0f
 
-    val bgColor = when {
-        s.miniStyle == MiniStyle.AMBIENT -> lerp(t.surface, t.ambient1, 0.24f)
-        s.surfaceStyle == SurfaceStyle.SOLID -> t.surface
-        else -> t.surface.copy(alpha = s.miniOpacity.coerceIn(0.45f, 0.96f))
+    // Independent mini-player geometry & glass surface (completely decoupled from VelourDock)
+    val corner = s.miniCornerRadius.coerceIn(12, 32).dp
+    val shape = RoundedCornerShape(corner)
+    val miniAlpha = s.miniOpacity.coerceIn(0.18f, 0.98f)
+    val miniBorderAlpha = s.miniBorderAlpha.coerceIn(0f, 0.5f)
+    val extraInset = s.miniHorizontalInset.coerceIn(0, 16).dp
+
+    val bgColor = when (s.miniStyle) {
+        MiniStyle.CLEAR_GLASS -> Color(0xFF0A0C12).copy(alpha = (miniAlpha * 0.56f).coerceIn(0.14f, 0.72f))
+        MiniStyle.FROSTED -> lerp(t.surface, Color.White, 0.07f).copy(alpha = (miniAlpha * 0.84f).coerceIn(0.24f, 0.90f))
+        MiniStyle.GLASS -> lerp(Color(0xFF0C0E14), t.surface, 0.65f).copy(alpha = miniAlpha)
+        MiniStyle.AMBIENT -> lerp(t.surface, t.ambient1, 0.28f).copy(alpha = miniAlpha.coerceIn(0.32f, 0.96f))
+        MiniStyle.GRADIENT -> t.surface.copy(alpha = miniAlpha)
+        MiniStyle.MINIMAL -> t.surface.copy(alpha = (miniAlpha * 0.68f).coerceIn(0.16f, 0.85f))
+        MiniStyle.SOLID -> t.surface
+    }
+
+    val borderBrush = remember(s.miniStyle, miniBorderAlpha, t.fg, t.line) {
+        when (s.miniStyle) {
+            MiniStyle.SOLID -> Brush.verticalGradient(listOf(t.line, t.line))
+            else -> Brush.verticalGradient(
+                listOf(
+                    t.fg.copy(alpha = miniBorderAlpha.coerceAtLeast(0.02f)),
+                    t.fg.copy(alpha = miniBorderAlpha * 0.28f),
+                )
+            )
+        }
     }
 
     // Stop ambient sweep animation whenever full-screen player covers the mini-player or music is paused
@@ -167,29 +242,26 @@ fun MiniPlayer(
     val swipeUpEnabled = s.miniSwipeUpExpand
     val doubleTapEnabled = s.miniDoubleTapPlayPause
     val hapticsEnabled = s.miniHaptics
-    val touchSlopPx = with(density) { (10.dp * s.gestureSensitivity.thresholdFactor).toPx() }
+    val touchSlopPx = with(density) { (8.dp * s.gestureSensitivity.thresholdFactor).toPx() }
     val horizontalThresholdPx = with(density) { (64.dp * s.gestureSensitivity.thresholdFactor).toPx() }
-    val verticalThresholdPx = with(density) { (44.dp * s.gestureSensitivity.thresholdFactor).toPx() }
+    val minFlingDispPx = with(density) { 42.dp.toPx() }
+    val expandTravel = expandTravelPx.coerceAtLeast(with(density) { 420.dp.toPx() })
 
     val dragX = remember { Animatable(0f) }
-    val dragY = remember { Animatable(0f) }
     var rawDragX by remember { mutableFloatStateOf(0f) }
-    var rawDragY by remember { mutableFloatStateOf(0f) }
     var miniAxis by remember { mutableStateOf(MiniDragAxis.NONE) }
     val currentPlayback by rememberUpdatedState(pb)
 
     val shownDragX = if (miniAxis == MiniDragAxis.HORIZONTAL) rawDragX else dragX.value
-    val shownDragY = if (miniAxis == MiniDragAxis.VERTICAL) rawDragY else dragY.value
     val horizontalProgress = (abs(shownDragX) / horizontalThresholdPx).coerceIn(0f, 1f)
-    val upwardProgress = ((-shownDragY) / verticalThresholdPx).coerceIn(0f, 1f)
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = t.pagePaddingX)
-            .padding(bottom = 6.dp),
+            .padding(horizontal = t.pagePaddingX + extraInset)
+            .padding(bottom = if (s.miniBottomGap == 0) 6.dp else 0.dp),
     ) {
-        // Subtle background swipe affordance cues visible only while dragging
+        // Subtle background swipe affordance cues visible only while horizontally dragging
         if (miniAxis == MiniDragAxis.HORIZONTAL && horizontalProgress > 0.08f) {
             Row(
                 modifier = Modifier
@@ -213,57 +285,57 @@ fun MiniPlayer(
                     modifier = Modifier.size(22.dp),
                 )
             }
-        } else if (miniAxis == MiniDragAxis.VERTICAL && upwardProgress > 0.12f) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(shape)
-                    .background(t.accent.copy(alpha = 0.10f * upwardProgress)),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowUp,
-                    contentDescription = null,
-                    tint = t.accent.copy(alpha = upwardProgress * 0.85f),
-                    modifier = Modifier
-                        .padding(bottom = 4.dp)
-                        .size(18.dp),
-                )
-            }
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    translationX = shownDragX * 0.58f
-                    translationY = shownDragY * 0.36f
-                    val lift = 1f + upwardProgress * 0.018f
-                    scaleX = lift
-                    scaleY = lift
+                    translationX = shownDragX * 0.62f
                 }
                 .clip(shape)
                 .background(bgColor)
                 .then(
-                    if (gradientSweep) {
+                    if (s.miniStyle != MiniStyle.SOLID && s.miniStyle != MiniStyle.MINIMAL && !s.disableEffects) {
                         Modifier.drawBehind {
-                            val center = size.width * sweepFraction
+                            // Subtle top inner glass specular sheen
                             drawRect(
-                                brush = Brush.horizontalGradient(
+                                brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.Transparent,
-                                        t.accent.copy(alpha = 0.28f),
+                                        Color.White.copy(alpha = if (s.miniStyle == MiniStyle.FROSTED) 0.11f else 0.07f),
                                         Color.Transparent,
                                     ),
-                                    startX = center - size.width * 0.45f,
-                                    endX = center + size.width * 0.45f,
+                                    startY = 0f,
+                                    endY = size.height * 0.52f,
                                 )
                             )
+                            if (gradientSweep) {
+                                val center = size.width * sweepFraction
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            t.accent.copy(alpha = 0.28f),
+                                            Color.Transparent,
+                                        ),
+                                        startX = center - size.width * 0.45f,
+                                        endX = center + size.width * 0.45f,
+                                    )
+                                )
+                            }
                         }
                     } else Modifier
                 )
-                .border(1.dp, t.line, shape)
-                .pointerInput(swipeTrackEnabled, swipeUpEnabled, hapticsEnabled, touchSlopPx, horizontalThresholdPx, verticalThresholdPx) {
+                .border(1.dp, borderBrush, shape)
+                .pointerInput(
+                    swipeTrackEnabled,
+                    swipeUpEnabled,
+                    hapticsEnabled,
+                    touchSlopPx,
+                    horizontalThresholdPx,
+                    expandTravel,
+                    s.reduceMotion,
+                ) {
                     if (!swipeTrackEnabled && !swipeUpEnabled) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -273,6 +345,7 @@ fun MiniPlayer(
                         var totalDx = 0f
                         var totalDy = 0f
                         var axis = MiniDragAxis.NONE
+                        var settled = false
 
                         try {
                             while (true) {
@@ -295,53 +368,65 @@ fun MiniPlayer(
                                         miniAxis = axis
                                         change.consume()
                                     } else if (totalDy < -touchSlopPx && absY > absX * 1.15f && swipeUpEnabled) {
-                                        axis = MiniDragAxis.VERTICAL
+                                        axis = MiniDragAxis.VERTICAL_EXPAND
                                         miniAxis = axis
+                                        expandState.beginDrag(0f)
+                                        expandState.updateDragProgress((-totalDy / expandTravel).coerceIn(0f, 1f))
                                         change.consume()
                                     }
                                 } else if (axis == MiniDragAxis.HORIZONTAL) {
                                     change.consume()
                                     rawDragX = totalDx.coerceIn(-horizontalThresholdPx * 1.6f, horizontalThresholdPx * 1.6f)
-                                } else if (axis == MiniDragAxis.VERTICAL) {
+                                } else if (axis == MiniDragAxis.VERTICAL_EXPAND) {
                                     change.consume()
-                                    rawDragY = totalDy.coerceIn(-verticalThresholdPx * 1.7f, 0f)
+                                    // Direct 1:1 finger-following expansion of the full-screen player
+                                    expandState.updateDragProgress((-totalDy / expandTravel).coerceIn(0f, 1f))
                                 }
                             }
+                            settled = true
                         } finally {
                             val vel = velocityTracker.calculateVelocity()
                             val completedAxis = axis
                             val releaseX = rawDragX
-                            val releaseY = rawDragY
                             rawDragX = 0f
-                            rawDragY = 0f
-                            if (completedAxis == MiniDragAxis.HORIZONTAL) {
-                                val triggerNext = totalDx < -horizontalThresholdPx || vel.x < -900f
-                                val triggerPrev = totalDx > horizontalThresholdPx || vel.x > 900f
-                                if (triggerNext) {
-                                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.engine.next()
-                                } else if (triggerPrev) {
-                                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.engine.previous()
-                                }
-                            } else if (completedAxis == MiniDragAxis.VERTICAL) {
-                                if (totalDy < -verticalThresholdPx || vel.y < -850f) {
-                                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    vm.setPlayerOpen(true)
-                                }
-                            }
                             miniAxis = MiniDragAxis.NONE
-                            if (releaseX != 0f) {
-                                scope.launch {
-                                    dragX.snapTo(releaseX)
-                                    dragX.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
+
+                            if (completedAxis == MiniDragAxis.HORIZONTAL) {
+                                if (settled) {
+                                    val triggerNext = totalDx < -horizontalThresholdPx || vel.x < -900f
+                                    val triggerPrev = totalDx > horizontalThresholdPx || vel.x > 900f
+                                    if (triggerNext) {
+                                        if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.engine.next()
+                                    } else if (triggerPrev) {
+                                        if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.engine.previous()
+                                    }
                                 }
-                            }
-                            if (releaseY != 0f) {
-                                scope.launch {
-                                    dragY.snapTo(releaseY)
-                                    dragY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
+                                if (releaseX != 0f) {
+                                    scope.launch {
+                                        dragX.snapTo(releaseX)
+                                        dragX.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
+                                    }
                                 }
+                            } else if (completedAxis == MiniDragAxis.VERTICAL_EXPAND) {
+                                val upwardDist = -totalDy
+                                val upwardVel = -vel.y
+                                val open = settled && shouldExpandPlayer(
+                                    upwardDistancePx = upwardDist,
+                                    expandTravelPx = expandTravel,
+                                    upwardVelocityPxPerSec = upwardVel,
+                                    minFlingDisplacementPx = minFlingDispPx,
+                                )
+                                if (open && hapticsEnabled) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                expandState.settleTo(
+                                    open = open,
+                                    initialVelocityPerSec = upwardVel / expandTravel,
+                                    reduceMotion = s.reduceMotion,
+                                    onSettled = { if (open) vm.setPlayerOpen(true) },
+                                )
                             }
                         }
                     }
@@ -374,6 +459,7 @@ fun MiniPlayer(
                     path = track.artPath,
                     title = track.title,
                     revision = state.artRevision,
+                    shape = RoundedCornerShape((corner * 0.62f).coerceAtLeast(8.dp)),
                     modifier = Modifier.size(if (s.miniCompact) 38.dp else 44.dp),
                 )
                 Spacer(Modifier.width(12.dp))
@@ -419,7 +505,7 @@ fun MiniPlayer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.5.dp)
-                        .background(t.line),
+                        .background(t.line.copy(alpha = 0.65f)),
                 ) {
                     Box(
                         modifier = Modifier
@@ -437,6 +523,8 @@ fun MiniPlayer(
 fun PlayerOverlay(
     state: VelourUiState,
     progressSec: Double,
+    expandState: PlayerExpansionState,
+    playerHeightPx: Float,
     vm: VelourViewModel,
 ) {
     val track = state.playback.trackId?.let { state.trackById[it] } ?: return
@@ -453,7 +541,7 @@ fun PlayerOverlay(
     var volumeHudVisible by remember { mutableStateOf(false) }
     var volumeHideJob by remember { mutableStateOf<Job?>(null) }
 
-    var gestureFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // label to isPlayIcon
+    var gestureFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var feedbackJob by remember { mutableStateOf<Job?>(null) }
 
     fun showVolumeHudTemporarily() {
@@ -476,97 +564,76 @@ fun PlayerOverlay(
         }
     }
 
-    // Cancel transient HUD timers cleanly when player leaves composition
     LaunchedEffect(Unit) {
-        // Keep volume snapshot fresh when player opens
         volumeSnapshot = volumeController.snapshot()
     }
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    DisposableEffect(Unit) {
         onDispose {
             volumeHideJob?.cancel()
             feedbackJob?.cancel()
         }
     }
 
-    val effects = s.ambient && !s.disableEffects
-    val liveAmbient = effects && s.gradientAnim && s.playerMotionEnabled && !s.reduceMotion && s.playerBg == PlayerBg.AMBIENT && pb.playing
-
-    val drift by if (liveAmbient) {
-        rememberInfiniteTransition(label = "ambientWash").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(20000, easing = LinearEasing), AnimRepeatMode.Reverse),
-            label = "washDrift",
-        )
-    } else {
-        remember { mutableFloatStateOf(0.25f) }
-    }
-
-    val dismissOffsetY = remember { Animatable(0f) }
-    var rawDismissY by remember { mutableFloatStateOf(0f) }
-    var isDismissDragging by remember { mutableStateOf(false) }
-    var isArtworkDragging by remember { mutableStateOf(false) }
-
-    val dismissThresholdPx = with(density) { (110.dp * s.gestureSensitivity.thresholdFactor).toPx() }
+    var measuredHeightPx by remember { mutableFloatStateOf(playerHeightPx) }
+    val dismissTravelPx = measuredHeightPx.coerceAtLeast(playerHeightPx).coerceAtLeast(with(density) { 520.dp.toPx() })
+    val minFlingDispPx = with(density) { 48.dp.toPx() }
+    val flingVelThresholdPx = with(density) { 1250.dp.toPx() }
     val touchSlopPx = with(density) { (8.dp * s.gestureSensitivity.thresholdFactor).toPx() }
 
-    val shownDismissY = if (isDismissDragging) rawDismissY else dismissOffsetY.value
-    val dismissFraction = (shownDismissY / (dismissThresholdPx * 2.2f)).coerceIn(0f, 1f)
-    val baseBg = if (s.playerBg == PlayerBg.SOLID) t.bg else t.bg.copy(alpha = 0.96f)
+    var isDismissDragging by remember { mutableStateOf(false) }
+    var isArtworkDragging by remember { mutableStateOf(false) }
+    var showArtworkPullCue by remember { mutableStateOf(false) }
+
+    fun finishDismissDrag(totalDy: Float, velocityY: Float, settled: Boolean) {
+        isDismissDragging = false
+        showArtworkPullCue = false
+        val close = settled && shouldDismissPlayer(
+            dragDistancePx = totalDy,
+            containerHeightPx = dismissTravelPx,
+            velocityYPxPerSec = velocityY,
+            minFlingDisplacementPx = minFlingDispPx,
+            dismissFraction = 0.70f,
+            flingVelocityThresholdPx = flingVelThresholdPx,
+        )
+        if (close && s.gestureHaptics) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        expandState.settleTo(
+            open = !close,
+            initialVelocityPerSec = -velocityY / dismissTravelPx,
+            reduceMotion = s.reduceMotion,
+            onSettled = { if (close) vm.setPlayerOpen(false) },
+        )
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                translationY = shownDismissY.coerceAtLeast(0f)
-                alpha = 1f - dismissFraction * 0.28f
-            }
-            .background(baseBg)
-            .then(
-                if (s.playerBg != PlayerBg.SOLID && effects) {
-                    Modifier.drawBehind {
-                        val c1 = Offset(
-                            x = size.width * (0.14f + 0.25f * drift),
-                            y = size.height * (0.10f + 0.16f * drift),
-                        )
-                        val c2 = Offset(
-                            x = size.width * (0.86f - 0.22f * drift),
-                            y = size.height * (0.88f - 0.16f * drift),
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(t.ambient1.copy(alpha = 0.34f), Color.Transparent),
-                                center = c1,
-                                radius = size.maxDimension * 0.65f,
-                            )
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(t.ambient2.copy(alpha = 0.32f), Color.Transparent),
-                                center = c2,
-                                radius = size.maxDimension * 0.6f,
-                            )
-                        )
-                    }
-                } else Modifier
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .onSizeChanged { if (it.height > 0) measuredHeightPx = it.height.toFloat() },
         contentAlignment = Alignment.TopCenter,
     ) {
+        PlayerBackgroundLayer(
+            settings = s,
+            isPlaying = pb.playing,
+            isVisible = expandState.isVisible,
+            modifier = Modifier.fillMaxSize(),
+        )
+
         val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .widthIn(max = 520.dp)
                 .verticalScroll(scrollState, enabled = !isArtworkDragging && !isDismissDragging)
                 .padding(bottom = 24.dp),
         ) {
-            // ZONE 1: Upper Drag Handle & Header Zone (Downward swipe minimizes player)
+            // ZONE 1: Upper Drag Handle & Header Zone (Downward swipe follows finger, 70% or fast fling minimizes)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(s.playerSwipeDownDismiss, s.gestureHaptics, dismissThresholdPx, touchSlopPx) {
+                    .pointerInput(s.playerSwipeDownDismiss, s.gestureHaptics, dismissTravelPx, touchSlopPx) {
                         if (!s.playerSwipeDownDismiss) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -576,6 +643,7 @@ fun PlayerOverlay(
                             var totalDx = 0f
                             var totalDy = 0f
                             var dismissing = false
+                            var settled = false
 
                             try {
                                 while (true) {
@@ -594,41 +662,22 @@ fun PlayerOverlay(
                                         if (totalDy > touchSlopPx && abs(totalDy) > abs(totalDx)) {
                                             dismissing = true
                                             isDismissDragging = true
+                                            expandState.beginDrag(1f)
+                                            expandState.updateDragProgress((1f - totalDy / dismissTravelPx).coerceIn(0f, 1f))
                                             change.consume()
                                         } else if (abs(totalDx) > touchSlopPx && abs(totalDx) > abs(totalDy)) {
                                             break
                                         }
                                     } else {
                                         change.consume()
-                                        rawDismissY = totalDy.coerceAtLeast(0f)
+                                        expandState.updateDragProgress((1f - totalDy / dismissTravelPx).coerceIn(0f, 1f))
                                     }
                                 }
+                                settled = true
                             } finally {
-                                val vy = velocityTracker.calculateVelocity().y
-                                val shouldClose = dismissing && (totalDy > dismissThresholdPx || vy > 1050f)
-                                val releaseY = rawDismissY
-                                rawDismissY = 0f
-                                isDismissDragging = false
-                                if (shouldClose) {
-                                    if (s.gestureHaptics) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                    scope.launch {
-                                        dismissOffsetY.snapTo(releaseY)
-                                        dismissOffsetY.animateTo(
-                                            targetValue = dismissThresholdPx * 2.8f,
-                                            animationSpec = tween(160),
-                                        )
-                                        vm.setPlayerOpen(false)
-                                    }
-                                } else if (releaseY != 0f) {
-                                    scope.launch {
-                                        dismissOffsetY.snapTo(releaseY)
-                                        dismissOffsetY.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
-                                        )
-                                    }
+                                if (dismissing) {
+                                    val vy = velocityTracker.calculateVelocity().y
+                                    finishDismissDrag(totalDy = totalDy, velocityY = vy, settled = settled)
                                 }
                             }
                         }
@@ -639,10 +688,10 @@ fun PlayerOverlay(
                 Box(
                     modifier = Modifier
                         .padding(top = 10.dp, bottom = 2.dp)
-                        .width(38.dp)
+                        .width(40.dp)
                         .height(4.dp)
                         .clip(CircleShape)
-                        .background(t.fg.copy(alpha = if (isDismissDragging) 0.45f else 0.22f)),
+                        .background(t.fg.copy(alpha = if (isDismissDragging) 0.50f else 0.24f)),
                 )
                 Row(
                     modifier = Modifier
@@ -653,7 +702,13 @@ fun PlayerOverlay(
                 ) {
                     VelourIconButton(
                         contentDescription = stringResource(R.string.cd_close_player),
-                        onClick = { vm.setPlayerOpen(false) },
+                        onClick = {
+                            expandState.settleTo(
+                                open = false,
+                                reduceMotion = s.reduceMotion,
+                                onSettled = { vm.setPlayerOpen(false) },
+                            )
+                        },
                         modifier = Modifier.testTag("player_close_button"),
                     ) {
                         Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(28.dp))
@@ -673,15 +728,10 @@ fun PlayerOverlay(
                 }
             }
 
-            // ZONE 2: Artwork Gesture Zone (Vertical = STREAM_MUSIC volume, Horizontal = Skip Track, Double-tap = Play/Pause, Long-press = Menu)
-            val artworkGestureModifier: (Modifier, Shape) -> Modifier = { baseModifier, artShape ->
-                baseModifier
-                    .semantics {
-                        contentDescription = "${track.title} album artwork. Swipe vertically for volume, horizontally to skip tracks."
-                    }
-                    .testTag("player_artwork_gesture_zone")
-            }
-
+            // ZONE 2: Artwork Gesture Zone
+            // - Upper 18% strip: downward swipe = dismiss player (70% threshold or fast fling), horizontal = skip
+            // - Lower 82% region: vertical swipe = STREAM_MUSIC volume, horizontal = skip
+            // - Everywhere on artwork: double-tap = play/pause, long-press = track menu
             @Composable
             fun InteractiveArtwork(
                 shape: Shape,
@@ -690,31 +740,43 @@ fun PlayerOverlay(
                 val artDragX = remember { Animatable(0f) }
                 var rawArtDragX by remember { mutableFloatStateOf(0f) }
                 var isArtHorizontal by remember { mutableStateOf(false) }
+                var artHeightPx by remember { mutableFloatStateOf(0f) }
                 val swipeThresholdPx = with(density) { (78.dp * s.gestureSensitivity.thresholdFactor).toPx() }
                 val volumeFullSpanPx = with(density) { (230.dp * s.gestureSensitivity.thresholdFactor).toPx() }
 
                 Box(
-                    modifier = artworkGestureModifier(modifier, shape)
+                    modifier = modifier
+                        .onSizeChanged { artHeightPx = it.height.toFloat() }
+                        .semantics {
+                            contentDescription = "${track.title} album artwork. Pull down from top edge to minimize, swipe vertically for volume, or horizontally to skip tracks."
+                        }
                         .pointerInput(
                             track.id,
                             s.playerVolumeGesture,
                             s.playerSwipeTrack,
+                            s.playerSwipeDownDismiss,
                             s.gestureHaptics,
                             s.showVolumeIndicator,
                             touchSlopPx,
                             swipeThresholdPx,
                             volumeFullSpanPx,
+                            dismissTravelPx,
                         ) {
-                            if (!s.playerVolumeGesture && !s.playerSwipeTrack) return@pointerInput
+                            if (!s.playerVolumeGesture && !s.playerSwipeTrack && !s.playerSwipeDownDismiss) return@pointerInput
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 val pointerId = down.id
+                                val startInDismissStrip = s.playerSwipeDownDismiss &&
+                                    artHeightPx > 0f &&
+                                    down.position.y <= artHeightPx * 0.18f
+
                                 val velocityTracker = VelocityTracker()
                                 velocityTracker.addPosition(down.uptimeMillis, down.position)
                                 var totalDx = 0f
                                 var totalDy = 0f
                                 var axis = ArtDragAxis.NONE
                                 var startVolSnap = volumeController.snapshot()
+                                var settled = false
 
                                 try {
                                     while (true) {
@@ -732,21 +794,34 @@ fun PlayerOverlay(
                                         if (axis == ArtDragAxis.NONE) {
                                             val absX = abs(totalDx)
                                             val absY = abs(totalDy)
-                                            if (absY > touchSlopPx && absY > absX * 1.15f && s.playerVolumeGesture) {
-                                                axis = ArtDragAxis.VERTICAL
+                                            if (startInDismissStrip && totalDy > touchSlopPx && absY > absX * 1.1f) {
+                                                // Priority downward dismissal from upper 18% artwork strip
+                                                axis = ArtDragAxis.VERTICAL_DISMISS
                                                 isArtworkDragging = true
-                                                startVolSnap = volumeController.snapshot()
-                                                volumeSnapshot = startVolSnap
-                                                volumeHideJob?.cancel()
-                                                if (s.showVolumeIndicator) volumeHudVisible = true
+                                                isDismissDragging = true
+                                                showArtworkPullCue = true
+                                                expandState.beginDrag(1f)
+                                                expandState.updateDragProgress((1f - totalDy / dismissTravelPx).coerceIn(0f, 1f))
                                                 change.consume()
                                             } else if (absX > touchSlopPx && absX > absY * 1.15f && s.playerSwipeTrack) {
                                                 axis = ArtDragAxis.HORIZONTAL
                                                 isArtworkDragging = true
                                                 isArtHorizontal = true
                                                 change.consume()
+                                            } else if (absY > touchSlopPx && absY > absX * 1.15f && s.playerVolumeGesture) {
+                                                // Lower 82% (or upward swipe from top strip) adjusts STREAM_MUSIC volume
+                                                axis = ArtDragAxis.VERTICAL_VOLUME
+                                                isArtworkDragging = true
+                                                startVolSnap = volumeController.snapshot()
+                                                volumeSnapshot = startVolSnap
+                                                volumeHideJob?.cancel()
+                                                if (s.showVolumeIndicator) volumeHudVisible = true
+                                                change.consume()
                                             }
-                                        } else if (axis == ArtDragAxis.VERTICAL) {
+                                        } else if (axis == ArtDragAxis.VERTICAL_DISMISS) {
+                                            change.consume()
+                                            expandState.updateDragProgress((1f - totalDy / dismissTravelPx).coerceIn(0f, 1f))
+                                        } else if (axis == ArtDragAxis.VERTICAL_VOLUME) {
                                             change.consume()
                                             val fractionDelta = (-totalDy / volumeFullSpanPx).coerceIn(-1f, 1f)
                                             val (updated, stepChanged) = volumeController.applyDragDelta(startVolSnap, fractionDelta)
@@ -760,34 +835,44 @@ fun PlayerOverlay(
                                             rawArtDragX = totalDx.coerceIn(-swipeThresholdPx * 1.45f, swipeThresholdPx * 1.45f)
                                         }
                                     }
+                                    settled = true
                                 } finally {
-                                    val vx = velocityTracker.calculateVelocity().x
+                                    val vel = velocityTracker.calculateVelocity()
                                     val finalAxis = axis
                                     val releaseArtX = rawArtDragX
                                     rawArtDragX = 0f
                                     isArtHorizontal = false
                                     isArtworkDragging = false
-                                    if (finalAxis == ArtDragAxis.VERTICAL) {
-                                        showVolumeHudTemporarily()
-                                    } else if (finalAxis == ArtDragAxis.HORIZONTAL) {
-                                        val nextTrigger = totalDx < -swipeThresholdPx || vx < -950f
-                                        val prevTrigger = totalDx > swipeThresholdPx || vx > 950f
-                                        if (nextTrigger) {
-                                            if (s.gestureHaptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            vm.engine.next()
-                                        } else if (prevTrigger) {
-                                            if (s.gestureHaptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            vm.engine.previous()
+                                    when (finalAxis) {
+                                        ArtDragAxis.VERTICAL_DISMISS -> {
+                                            finishDismissDrag(totalDy = totalDy, velocityY = vel.y, settled = settled)
                                         }
-                                        if (releaseArtX != 0f) {
-                                            scope.launch {
-                                                artDragX.snapTo(releaseArtX)
-                                                artDragX.animateTo(
-                                                    0f,
-                                                    spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
-                                                )
+                                        ArtDragAxis.VERTICAL_VOLUME -> {
+                                            showVolumeHudTemporarily()
+                                        }
+                                        ArtDragAxis.HORIZONTAL -> {
+                                            if (settled) {
+                                                val nextTrigger = totalDx < -swipeThresholdPx || vel.x < -950f
+                                                val prevTrigger = totalDx > swipeThresholdPx || vel.x > 950f
+                                                if (nextTrigger) {
+                                                    if (s.gestureHaptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    vm.engine.next()
+                                                } else if (prevTrigger) {
+                                                    if (s.gestureHaptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    vm.engine.previous()
+                                                }
+                                            }
+                                            if (releaseArtX != 0f) {
+                                                scope.launch {
+                                                    artDragX.snapTo(releaseArtX)
+                                                    artDragX.animateTo(
+                                                        0f,
+                                                        spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+                                                    )
+                                                }
                                             }
                                         }
+                                        ArtDragAxis.NONE -> Unit
                                     }
                                 }
                             }
@@ -810,7 +895,8 @@ fun PlayerOverlay(
                                     }
                                 } else null,
                             )
-                        },
+                        }
+                        .testTag("player_artwork_gesture_zone"),
                     contentAlignment = Alignment.Center,
                 ) {
                     ArtworkMotionStage(
@@ -838,6 +924,19 @@ fun PlayerOverlay(
                             revision = state.artRevision,
                             shape = shape,
                             modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+
+                    // Subtle translucent top pull cue visible ONLY during upper-artwork dismiss drag
+                    if (showArtworkPullCue) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 12.dp)
+                                .width(42.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.65f)),
                         )
                     }
 
@@ -871,7 +970,7 @@ fun PlayerOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                                .background(t.surface)
+                                .background(t.surface.copy(alpha = 0.90f))
                                 .padding(horizontal = 24.dp, vertical = 22.dp),
                         ) {
                             PlayerMeta(track, s.showFavorite, vm)
@@ -948,7 +1047,7 @@ fun PlayerOverlay(
             }
         }
 
-        // Floating Translucent Glass Volume Indicator (never obstructs transport controls)
+        // Floating Translucent Glass Volume Indicator
         GlassVolumeIndicator(
             visible = volumeHudVisible && s.showVolumeIndicator,
             volume = volumeSnapshot,
@@ -1025,7 +1124,15 @@ private fun PlayerControls(
     val pb = state.playback
     var dragValue by remember(track.id) { mutableStateOf<Float?>(null) }
     val duration = track.duration.toFloat().coerceAtLeast(0.01f)
-    val shown = (dragValue ?: progressSec.toFloat()).coerceIn(0f, duration)
+    val smoothSec = rememberSmoothProgress(
+        trackId = track.id,
+        reportedSec = progressSec,
+        durationSec = track.duration,
+        isPlaying = pb.playing && dragValue == null,
+        speed = pb.speed,
+        active = !s.reduceMotion,
+    )
+    val shown = (dragValue ?: smoothSec).coerceIn(0f, duration)
     val thick = s.progressStyle == ProgressStyle.THICK
 
     Column(modifier = Modifier.fillMaxWidth()) {

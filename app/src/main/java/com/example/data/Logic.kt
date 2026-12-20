@@ -223,3 +223,40 @@ fun computeTargetVolumeStep(
     return kotlin.math.round(raw).toInt().coerceIn(minVolume, maxVolume)
 }
 
+/**
+ * Evaluates the two strict full-screen player dismissal conditions:
+ * 1. Downward drag reaches at least [dismissFraction] (default 70%) of measured player height.
+ * 2. Deliberate fast downward fling exceeding [flingVelocityThresholdPx] after moving at least [minFlingDisplacementPx].
+ */
+fun shouldDismissPlayer(
+    dragDistancePx: Float,
+    containerHeightPx: Float,
+    velocityYPxPerSec: Float,
+    minFlingDisplacementPx: Float,
+    dismissFraction: Float = 0.70f,
+    flingVelocityThresholdPx: Float = 1350f,
+): Boolean {
+    if (dragDistancePx <= 0f) return false
+    val distanceMet = containerHeightPx > 0f && dragDistancePx >= containerHeightPx * dismissFraction
+    val flingMet = dragDistancePx >= minFlingDisplacementPx && velocityYPxPerSec >= flingVelocityThresholdPx
+    return distanceMet || flingMet
+}
+
+/**
+ * Evaluates whether an upward drag/fling from the bottom navigation or mini-player should expand the full player.
+ * [upwardDistancePx] and [upwardVelocityPxPerSec] are positive magnitudes moving upward.
+ */
+fun shouldExpandPlayer(
+    upwardDistancePx: Float,
+    expandTravelPx: Float,
+    upwardVelocityPxPerSec: Float,
+    minFlingDisplacementPx: Float,
+    expandFraction: Float = 0.28f,
+    flingVelocityThresholdPx: Float = 880f,
+): Boolean {
+    if (upwardDistancePx <= 0f) return false
+    val distanceMet = expandTravelPx > 0f && upwardDistancePx >= expandTravelPx * expandFraction
+    val flingMet = upwardDistancePx >= minFlingDisplacementPx && upwardVelocityPxPerSec >= flingVelocityThresholdPx
+    return distanceMet || flingMet
+}
+

@@ -101,22 +101,17 @@ jobs:
           # Ensure Android SDK licenses are accepted on the runner
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
-          # Confirm debug.keystore exists for the Gradle signing config
-          if [ ! -f debug.keystore ]; then
+          # Confirm persistent signing keystore exists for in-place update compatibility
+          if [ -n "${ANDROID_SIGNING_KEYSTORE_BASE64:-}" ]; then
+            echo "Restoring signing keystore from GitHub Actions secret..."
+            printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+          elif [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              echo "Restoring debug.keystore from debug.keystore.base64..."
+              echo "Restoring persistent debug.keystore from debug.keystore.base64..."
               base64 --decode debug.keystore.base64 > debug.keystore
             else
-              echo "Generating fallback debug.keystore with keytool..."
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
+              echo "::error::No persistent signing keystore found (neither ANDROID_SIGNING_KEYSTORE_BASE64 secret nor debug.keystore.base64). Refusing to generate an ephemeral key that would break in-place updates."
+              exit 1
             fi
           fi
 
@@ -156,6 +151,13 @@ jobs:
           CAP_VARIANT="$(tr '[:lower:]' '[:upper:]' <<< "${BUILD_VARIANT:0:1}")${BUILD_VARIANT:1}"
           echo "Compiling Kotlin and Compose sources for variant: ${CAP_VARIANT}..."
           ./gradlew --no-daemon --stacktrace ":app:compile${CAP_VARIANT}Kotlin"
+
+      - name: Running Unit Tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Running JVM unit tests..."
+          ./gradlew --no-daemon :app:testDebugUnitTest
 
       - name: Generating Android APK
         shell: bash
@@ -214,7 +216,9 @@ jobs:
           if [ ! -x "${BT_DIR}/apksigner" ]; then
             BT_DIR="$(find "${SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           fi
-          "${BT_DIR}/apksigner" verify --verbose "$APK_PATH"
+          CERT_INFO="$("${BT_DIR}/apksigner" verify --verbose --print-certs "$APK_PATH")"
+          echo "$CERT_INFO"
+          CERT_SHA256="$(grep -m1 'SHA-256 digest:' <<< "$CERT_INFO" | awk '{print $NF}' || true)"
 
           # Inspect package metadata with aapt2
           BADGING_FULL="$("${BT_DIR}/aapt2" dump badging "$APK_PATH")"
@@ -230,6 +234,7 @@ jobs:
           echo "apk_size_bytes=${APK_SIZE_BYTES}" >> "$GITHUB_OUTPUT"
           echo "apk_size_human=${APK_SIZE_HUMAN}" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "apk_cert_sha256=${CERT_SHA256:-unknown}" >> "$GITHUB_OUTPUT"
           echo "apk_pkg_info=${PKG_INFO}" >> "$GITHUB_OUTPUT"
           echo "apk_dir=${APK_DIR}" >> "$GITHUB_OUTPUT"
 
@@ -265,6 +270,7 @@ jobs:
             echo "| **APK Filename** | \`${{ steps.verify.outputs.apk_filename }}\` |"
             echo "| **APK File Size** | ${{ steps.verify.outputs.apk_size_human }} (${{ steps.verify.outputs.apk_size_bytes }} bytes) |"
             echo "| **SHA-256** | \`${{ steps.verify.outputs.apk_sha256 }}\` |"
+            echo "| **Signing Cert SHA-256** | \`${{ steps.verify.outputs.apk_cert_sha256 }}\` |"
             echo "| **Artifact Name** | \`${ARTIFACT_NAME}\` (retained 14 days) |"
             echo ""
             echo "### Build Information"

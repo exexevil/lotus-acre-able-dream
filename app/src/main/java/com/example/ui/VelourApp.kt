@@ -1,12 +1,13 @@
 package com.example.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -20,14 +21,26 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -35,17 +48,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.MusicSheet
 import com.example.data.Screen
+import com.example.data.shouldExpandPlayer
 import com.example.data.toScreen
+import com.example.ui.components.AllFilesAccessOverlay
+import com.example.ui.components.PlayerExpansionState
 import com.example.ui.components.SelectBar
 import com.example.ui.components.VelourDock
 import com.example.ui.components.VelourNavRail
 import com.example.ui.components.VelourToast
+import com.example.ui.components.rememberPlayerExpansionState
 import com.example.ui.screens.LibraryScreenContent
 import com.example.ui.screens.MiniPlayer
 import com.example.ui.screens.PlayerOverlay
 import com.example.ui.screens.SheetsAndDialogsHost
 import com.example.ui.theme.Velour
 import com.example.ui.theme.VelourTheme
+import kotlin.math.abs
 
 @Composable
 fun VelourApp(
@@ -61,11 +79,29 @@ fun VelourApp(
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val progressSec by vm.progressSec.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+
+    val hasTrack = state.playback.trackId != null
+    val expandState = rememberPlayerExpansionState(initialOpen = state.playerOpen && hasTrack)
+
+    LaunchedEffect(state.playerOpen, hasTrack, state.settings.reduceMotion) {
+        if (!hasTrack) {
+            if (expandState.isVisible) expandState.cancelImmediate(open = false)
+        } else {
+            expandState.syncProgrammatic(open = state.playerOpen, reduceMotion = state.settings.reduceMotion)
+        }
+    }
 
     val rootScreen = state.startupRootNav.toScreen()
-    BackHandler(enabled = state.playerOpen || state.stack.isNotEmpty() || state.screen != rootScreen) {
+    BackHandler(enabled = state.playerOpen || expandState.isVisible || state.stack.isNotEmpty() || state.screen != rootScreen) {
         when {
-            state.playerOpen -> vm.setPlayerOpen(false)
+            state.playerOpen || expandState.isVisible -> {
+                expandState.settleTo(
+                    open = false,
+                    reduceMotion = state.settings.reduceMotion,
+                    onSettled = { vm.setPlayerOpen(false) },
+                )
+            }
             state.stack.isNotEmpty() -> vm.back()
             state.screen != rootScreen -> vm.tab(rootScreen)
         }
@@ -76,18 +112,36 @@ fun VelourApp(
         ambientPair = state.ambient,
     ) {
         val t = Velour.tokens
+        var containerHeightPx by remember { mutableFloatStateOf(0f) }
+
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(t.bg),
+                .background(t.bg)
+                .onSizeChanged { containerHeightPx = it.height.toFloat() },
         ) {
             val isWide = maxWidth >= 840.dp
             val isFullScreenLyrics = state.screen is Screen.Lyrics
+            val expandTravelPx = containerHeightPx.coerceAtLeast(with(density) { 560.dp.toPx() })
+            val dockDropPx = with(density) { 96.dp.toPx() }
+            val miniLiftPx = with(density) { 44.dp.toPx() }
+            val p = expandState.currentProgress
+
+            // Main library layer softly recedes as the player expands under the user's finger
+            val mainContentModifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (p > 0.001f) {
+                        val recede = 1f - p * 0.042f
+                        scaleX = recede
+                        scaleY = recede
+                        alpha = 1f - p * 0.22f
+                    }
+                }
 
             if (isWide) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxSize()
+                    modifier = mainContentModifier
                         .statusBarsPadding()
                         .navigationBarsPadding(),
                 ) {
@@ -125,50 +179,97 @@ fun VelourApp(
                             )
                         }
                         if (!isFullScreenLyrics) {
-                            BottomBars(state, progressSec, vm, includeDock = false)
+                            BottomBars(
+                                state = state,
+                                progressSec = progressSec,
+                                vm = vm,
+                                includeDock = false,
+                                expandState = expandState,
+                                expandTravelPx = expandTravelPx,
+                                dockDropPx = dockDropPx,
+                                miniLiftPx = miniLiftPx,
+                            )
                         }
                     }
                 }
             } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
+                Box(
+                    modifier = mainContentModifier
                         .statusBarsPadding()
                         .navigationBarsPadding(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .widthIn(max = 768.dp),
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        MainBody(
-                            state = state,
-                            progressSec = progressSec,
-                            vm = vm,
-                            onPickFiles = onPickFiles,
-                            onPickFolder = onPickFolder,
-                            onImportLyrics = onImportLyrics,
-                            onRequestNotifications = onRequestNotifications,
-                            onOpenNotificationSettings = onOpenNotificationSettings,
-                            onRequestMediaAudio = onRequestMediaAudio,
-                            onOpenAllFilesSettings = onOpenAllFilesSettings,
-                            onOpenAppSettings = onOpenAppSettings,
-                        )
-                    }
-                    if (!isFullScreenLyrics) {
-                        BottomBars(state, progressSec, vm, includeDock = true)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .widthIn(max = 768.dp),
+                        ) {
+                            MainBody(
+                                state = state,
+                                progressSec = progressSec,
+                                vm = vm,
+                                onPickFiles = onPickFiles,
+                                onPickFolder = onPickFolder,
+                                onImportLyrics = onImportLyrics,
+                                onRequestNotifications = onRequestNotifications,
+                                onOpenNotificationSettings = onOpenNotificationSettings,
+                                onRequestMediaAudio = onRequestMediaAudio,
+                                onOpenAllFilesSettings = onOpenAllFilesSettings,
+                                onOpenAppSettings = onOpenAppSettings,
+                            )
+                        }
+                        if (!isFullScreenLyrics) {
+                            BottomBars(
+                                state = state,
+                                progressSec = progressSec,
+                                vm = vm,
+                                includeDock = true,
+                                expandState = expandState,
+                                expandTravelPx = expandTravelPx,
+                                dockDropPx = dockDropPx,
+                                miniLiftPx = miniLiftPx,
+                            )
+                        }
                     }
                 }
             }
 
-            AnimatedVisibility(
-                visible = state.playerOpen && state.playback.trackId != null,
-                enter = slideInVertically { it / 2 } + fadeIn(),
-                exit = slideOutVertically { it / 2 } + fadeOut(),
-            ) {
-                PlayerOverlay(state = state, progressSec = progressSec, vm = vm)
+            // Ambient dimming backdrop behind the expanding player sheet
+            if (hasTrack && expandState.isVisible) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = (p * 0.45f).coerceIn(0f, 0.45f) }
+                        .background(Color.Black),
+                )
+
+                val cornerDp = ((1f - p) * 32f).dp
+                val shape = if (p >= 0.996f) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = cornerDp, topEnd = cornerDp)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationY = (1f - p) * expandTravelPx
+                            val s = 0.945f + 0.055f * p
+                            scaleX = s
+                            scaleY = s
+                            this.shape = shape
+                            clip = p < 0.996f
+                        },
+                ) {
+                    PlayerOverlay(
+                        state = state,
+                        progressSec = progressSec,
+                        expandState = expandState,
+                        playerHeightPx = expandTravelPx,
+                        vm = vm,
+                    )
+                }
             }
 
             val toast = state.toast
@@ -179,14 +280,23 @@ fun VelourApp(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 104.dp),
+                    .padding(bottom = 112.dp),
             ) {
                 if (toast != null) VelourToast(toast)
             }
 
             SheetsAndDialogsHost(state = state, vm = vm)
 
-            if (state.showNotifRationale) {
+            if (state.showAllFilesPrompt && state.ready) {
+                AllFilesAccessOverlay(
+                    isSpecialAccessApi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+                    returnedWithoutGrant = state.allFilesReturnedWithoutGrant,
+                    onGrantClick = onOpenAllFilesSettings,
+                    onContinueLimited = vm::continueWithoutAllFilesAccess,
+                )
+            }
+
+            if (state.showNotifRationale && !state.showAllFilesPrompt) {
                 AlertDialog(
                     onDismissRequest = { vm.dismissNotifRationale(markAsked = true) },
                     containerColor = t.surface,
@@ -264,8 +374,19 @@ private fun BottomBars(
     progressSec: Double,
     vm: VelourViewModel,
     includeDock: Boolean,
+    expandState: PlayerExpansionState,
+    expandTravelPx: Float,
+    dockDropPx: Float,
+    miniLiftPx: Float,
 ) {
     val t = Velour.tokens
+    val hasTrack = state.playback.trackId != null
+    val p = expandState.currentProgress
+    val gapDp = state.settings.miniBottomGap.coerceIn(0, 22).dp
+    val density = LocalDensity.current
+    val touchSlopPx = with(density) { 8.dp.toPx() }
+    val minFlingDispPx = with(density) { 42.dp.toPx() }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -291,12 +412,102 @@ private fun BottomBars(
                 onCancel = vm::clearSelection,
             )
         }
-        MiniPlayer(state = state, progressSec = progressSec, vm = vm)
+
+        MiniPlayer(
+            state = state,
+            progressSec = progressSec,
+            expandState = expandState,
+            expandTravelPx = expandTravelPx,
+            vm = vm,
+            modifier = Modifier.graphicsLayer {
+                if (p > 0.001f) {
+                    translationY = -p * miniLiftPx
+                    alpha = (1f - p * 1.9f).coerceIn(0f, 1f)
+                    val s = 1f + p * 0.03f
+                    scaleX = s
+                    scaleY = s
+                }
+            },
+        )
+
         if (includeDock) {
+            // Safe upward-drag separation gap between floating MiniPlayer and floating VelourDock
+            if (hasTrack && gapDp > 0.dp) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(gapDp)
+                        .pointerInput(expandTravelPx, state.settings.reduceMotion) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val pointerId = down.id
+                                val tracker = VelocityTracker()
+                                tracker.addPosition(down.uptimeMillis, down.position)
+                                var totalDx = 0f
+                                var totalDy = 0f
+                                var dragging = false
+                                var settled = false
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                        if (!change.pressed) {
+                                            tracker.addPosition(change.uptimeMillis, change.position)
+                                            break
+                                        }
+                                        val delta = change.positionChange()
+                                        totalDx += delta.x
+                                        totalDy += delta.y
+                                        tracker.addPosition(change.uptimeMillis, change.position)
+                                        if (!dragging) {
+                                            if (totalDy < -touchSlopPx && abs(totalDy) > abs(totalDx)) {
+                                                dragging = true
+                                                expandState.beginDrag(0f)
+                                                expandState.updateDragProgress((-totalDy / expandTravelPx).coerceIn(0f, 1f))
+                                                change.consume()
+                                            }
+                                        } else {
+                                            change.consume()
+                                            expandState.updateDragProgress((-totalDy / expandTravelPx).coerceIn(0f, 1f))
+                                        }
+                                    }
+                                    settled = true
+                                } finally {
+                                    if (dragging) {
+                                        val velY = -tracker.calculateVelocity().y
+                                        val open = settled && shouldExpandPlayer(
+                                            upwardDistancePx = -totalDy,
+                                            expandTravelPx = expandTravelPx,
+                                            upwardVelocityPxPerSec = velY,
+                                            minFlingDisplacementPx = minFlingDispPx,
+                                        )
+                                        expandState.settleTo(
+                                            open = open,
+                                            initialVelocityPerSec = velY / expandTravelPx,
+                                            reduceMotion = state.settings.reduceMotion,
+                                            onSettled = { if (open) vm.setPlayerOpen(true) },
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                )
+            }
+
             VelourDock(
                 screen = state.screen,
                 settings = state.settings,
+                hasActiveTrack = hasTrack,
+                expandState = expandState,
+                expandTravelPx = expandTravelPx,
+                onExpandCommitted = { vm.setPlayerOpen(true) },
                 onSelectTab = vm::tab,
+                modifier = Modifier.graphicsLayer {
+                    if (p > 0.001f) {
+                        translationY = p * dockDropPx
+                        alpha = (1f - p * 2.2f).coerceIn(0f, 1f)
+                    }
+                },
             )
         }
     }

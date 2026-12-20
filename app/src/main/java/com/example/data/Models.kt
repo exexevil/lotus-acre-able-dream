@@ -109,20 +109,39 @@ enum class TransportStyle(val key: String, val label: String) {
 }
 
 enum class PlayerBg(val key: String, val label: String) {
-    AMBIENT("ambient", "Ambient"),
-    TRANSLUCENT("translucent", "Translucent"),
-    SOLID("solid", "Solid");
+    AMBIENT("ambient", "Dynamic Ambient"),
+    OBSIDIAN("obsidian", "Deep Obsidian"),
+    ARTWORK_GRADIENT("artwork_gradient", "Artwork Gradient"),
+    TRANSLUCENT("translucent", "Frosted Glass"),
+    AURORA("aurora", "Soft Aurora"),
+    SOLID("solid", "Minimal Solid");
 
     companion object {
         fun fromKey(k: String?): PlayerBg = entries.firstOrNull { it.key == k } ?: AMBIENT
     }
 }
 
+enum class PlayerBgPreset(val key: String, val label: String) {
+    ARTWORK("artwork", "Artwork"),
+    WARM_AMBER("warm", "Warm Amber"),
+    MIDNIGHT("midnight", "Midnight"),
+    FOREST("forest", "Forest"),
+    VELVET_ROSE("crimson", "Velvet Rose"),
+    OBSIDIAN_SLATE("slate", "Slate");
+
+    companion object {
+        fun fromKey(k: String?): PlayerBgPreset = entries.firstOrNull { it.key == k } ?: ARTWORK
+    }
+}
+
 enum class MiniStyle(val key: String, val label: String) {
+    CLEAR_GLASS("clear_glass", "Clear Glass"),
+    FROSTED("frosted", "Soft Frosted"),
     GLASS("glass", "Glass"),
+    AMBIENT("ambient", "Ambient Glass"),
     GRADIENT("gradient", "Gradient"),
-    AMBIENT("ambient", "Ambient"),
-    MINIMAL("minimal", "Minimal");
+    MINIMAL("minimal", "Minimal"),
+    SOLID("solid", "Solid");
 
     companion object {
         fun fromKey(k: String?): MiniStyle = entries.firstOrNull { it.key == k } ?: GLASS
@@ -260,9 +279,9 @@ enum class SettingsPage(val key: String, val label: String, val detail: String) 
     PERMISSIONS("permissions", "Permissions", "Notifications, all files, media audio"),
     STORAGE("storage", "Storage & files", "File browser, thumbnails, scanning"),
     HOME("home", "Home", "Sections, order, artwork size"),
-    PLAYER("player", "Player", "Layout, gestures, motion, controls"),
-    MINI("mini", "Mini player", "Style, swipe gestures, visibility"),
-    NAVIGATION("navigation", "Navigation", "Startup screen, bar items, drag physics"),
+    PLAYER("player", "Player", "Live preview, backgrounds, gestures, motion"),
+    MINI("mini", "Mini player", "Glass surface, spacing, swipe gestures"),
+    NAVIGATION("navigation", "Navigation", "Startup screen, glass dock, drag physics"),
     PLAYBACK("playback", "Playback", "Resume, speed, shuffle, repeat"),
     LIBRARY("library", "Library", "Files, folders, sorting"),
     PERFORMANCE("performance", "Performance", "Motion, artwork, thumbnail cache"),
@@ -430,6 +449,23 @@ data class Settings(
     val motionIntensity: MotionIntensity = MotionIntensity.SUBTLE,
     val artworkGlow: Boolean = true,
     val artworkTransitionStyle: ArtworkTransitionStyle = ArtworkTransitionStyle.CROSSFADE,
+    // First-launch All Files Access intro completion (never substitutes real permission check)
+    val allFilesFlowCompleted: Boolean = false,
+    // Player background customization
+    val playerBgOpacity: Float = 0.95f,
+    val playerGradientIntensity: Float = 0.72f,
+    val playerAmbientIntensity: Float = 0.68f,
+    val playerBgPreset: PlayerBgPreset = PlayerBgPreset.ARTWORK,
+    // Independent Mini-player glass & spacing customization
+    val miniBorderAlpha: Float = 0.16f,
+    val miniCornerRadius: Int = 24,
+    val miniBottomGap: Int = 8,
+    val miniHorizontalInset: Int = 0,
+    // Independent Navigation dock glass customization
+    val navOpacity: Float = 0.72f,
+    val navBorderAlpha: Float = 0.18f,
+    val navCornerRadius: Int = 26,
+    val navGlowIntensity: Float = 0.72f,
 )
 
 @Immutable

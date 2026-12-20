@@ -73,6 +73,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val legacyStoragePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        vm.onLegacyStoragePermissionResult(results.values.all { it })
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -93,7 +99,22 @@ class MainActivity : ComponentActivity() {
                 onRequestMediaAudio = {
                     mediaAudioPermissionLauncher.launch(PermissionManager.mediaPermissionForApi())
                 },
-                onOpenAllFilesSettings = { PermissionManager.openAllFilesAccessSettings(this) },
+                onOpenAllFilesSettings = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        vm.markAwaitingAllFilesReturn()
+                        PermissionManager.openAllFilesAccessSettings(this)
+                    } else {
+                        val perms = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+                            arrayOf(
+                                Manifest.permission.READ_EXTERNAL_STORAGE,
+                                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                            )
+                        } else {
+                            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                        }
+                        legacyStoragePermissionLauncher.launch(perms)
+                    }
+                },
                 onOpenAppSettings = { PermissionManager.openAppSettings(this) },
             )
         }

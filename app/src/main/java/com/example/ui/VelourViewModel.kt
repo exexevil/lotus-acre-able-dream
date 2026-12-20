@@ -80,6 +80,8 @@ data class VelourUiState(
     val permissions: PermissionSnapshot = PermissionSnapshot(),
     val thumbCacheBytes: Long = 0L,
     val showNotifRationale: Boolean = false,
+    val showAllFilesPrompt: Boolean = false,
+    val allFilesReturnedWithoutGrant: Boolean = false,
     // New: Sync, Equalizer, Lyrics
     val syncStatus: SyncStatus = SyncStatus(),
     val eqConfig: EqualizerConfig = EqualizerConfig(),
@@ -114,6 +116,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
     private var lyricsJob: Job? = null
     private var lastSampledArtKey: String? = null
     private var lastLoadedLyricsTrackId: String? = null
+    private var awaitingAllFilesReturn = false
 
     init {
         viewModelScope.launch {
@@ -214,7 +217,9 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                 navItems = settings.navItems,
             )
 
-            val shouldPromptNotif = perms.notificationsRuntimeRequired &&
+            val shouldPromptAllFiles = !perms.allFilesGranted && !settings.allFilesFlowCompleted
+            val shouldPromptNotif = !shouldPromptAllFiles &&
+                perms.notificationsRuntimeRequired &&
                 !perms.notificationsGranted &&
                 !settings.notifPermissionAsked
 
@@ -227,6 +232,7 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
                     playlists = loadedPlaylists,
                     permissions = perms,
                     thumbCacheBytes = cacheBytes,
+                    showAllFilesPrompt = shouldPromptAllFiles,
                     showNotifRationale = shouldPromptNotif,
                     screen = startupNav.toScreen(),
                     startupRootNav = startupNav,
@@ -271,11 +277,95 @@ class VelourViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onAppResumed() {
-        refreshPermissions()
+        val prevPerms = _uiState.value.permissions
+        val newPerms = PermissionManager.snapshot(appContext)
+        val wasAwaiting = awaitingAllFilesReturn
+        awaitingAllFilesReturn = false
+        _uiState.update { it.copy(permissions = newPerms) }
+
         val s = _uiState.value.settings
-        val p = _uiState.value.permissions
-        if (_uiState.value.ready && s.autoSyncEnabled && s.syncOnResume && (p.mediaAudioGranted || p.allFilesGranted)) {
+        val ready = _uiState.value.ready
+
+        if (newPerms.allFilesGranted && !prevPerms.allFilesGranted) {
+            val shouldShowNotifNext = _uiState.value.showAllFilesPrompt &&
+                newPerms.notificationsRuntimeRequired &&
+                !newPerms.notificationsGranted &&
+                !s.notifPermissionAsked
+            _uiState.update {
+                it.copy(
+                    showAllFilesPrompt = false,
+                    allFilesReturnedWithoutGrant = false,
+                    showNotifRationale = it.showNotifRationale || shouldShowNotifNext,
+                )
+            }
+            if (!s.allFilesFlowCompleted) {
+                patchSettings { it.copy(allFilesFlowCompleted = true) }
+            }
+            if (ready) {
+                notify("File access granted. Syncing music library…")
+                syncLibrary(forceFull = false, silent = true)
+            }
+            return
+        }
+
+        if (wasAwaiting && !newPerms.allFilesGranted && _uiState.value.showAllFilesPrompt) {
+            _uiState.update { it.copy(allFilesReturnedWithoutGrant = true) }
+        } else if (!newPerms.allFilesGranted && prevPerms.allFilesGranted && ready) {
+            notify("File access was revoked. Imported playback still works; re-enable it in Permissions anytime.")
+        }
+
+        if (ready && s.autoSyncEnabled && s.syncOnResume && (newPerms.mediaAudioGranted || newPerms.allFilesGranted)) {
             syncLibrary(forceFull = false, silent = true)
+        }
+    }
+
+    fun markAwaitingAllFilesReturn() {
+        awaitingAllFilesReturn = true
+    }
+
+    fun onLegacyStoragePermissionResult(granted: Boolean) {
+        val newPerms = PermissionManager.snapshot(appContext)
+        _uiState.update { it.copy(permissions = newPerms) }
+        if (granted || newPerms.allFilesGranted) {
+            val s = _uiState.value.settings
+            val shouldShowNotifNext = _uiState.value.showAllFilesPrompt &&
+                newPerms.notificationsRuntimeRequired &&
+                !newPerms.notificationsGranted &&
+                !s.notifPermissionAsked
+            _uiState.update {
+                it.copy(
+                    showAllFilesPrompt = false,
+                    allFilesReturnedWithoutGrant = false,
+                    showNotifRationale = it.showNotifRationale || shouldShowNotifNext,
+                )
+            }
+            if (!s.allFilesFlowCompleted) {
+                patchSettings { it.copy(allFilesFlowCompleted = true) }
+            }
+            notify("Storage access granted. Syncing music…")
+            syncLibrary(forceFull = false, silent = true)
+        } else if (_uiState.value.showAllFilesPrompt) {
+            _uiState.update { it.copy(allFilesReturnedWithoutGrant = true) }
+        } else {
+            notify("Storage permission denied. You can still pick individual files or open Settings.")
+        }
+    }
+
+    fun continueWithoutAllFilesAccess() {
+        val p = _uiState.value.permissions
+        val s = _uiState.value.settings
+        val shouldShowNotifNext = p.notificationsRuntimeRequired &&
+            !p.notificationsGranted &&
+            !s.notifPermissionAsked
+        _uiState.update {
+            it.copy(
+                showAllFilesPrompt = false,
+                allFilesReturnedWithoutGrant = false,
+                showNotifRationale = it.showNotifRationale || shouldShowNotifNext,
+            )
+        }
+        if (!s.allFilesFlowCompleted) {
+            patchSettings { it.copy(allFilesFlowCompleted = true) }
         }
     }
 

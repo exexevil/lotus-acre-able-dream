@@ -420,7 +420,7 @@ class VelourDatabase(context: Context) :
                 ambient = j.optBoolean("ambient", d.ambient),
                 playerBg = PlayerBg.fromKey(j.optString("playerBg", d.playerBg.key)),
                 miniStyle = MiniStyle.fromKey(j.optString("miniStyle", d.miniStyle.key)),
-                miniOpacity = j.optDouble("miniOpacity", d.miniOpacity.toDouble()).toFloat().coerceIn(0.45f, 0.96f),
+                miniOpacity = j.optDouble("miniOpacity", d.miniOpacity.toDouble()).toFloat().coerceIn(0.18f, 0.98f),
                 miniNext = j.optBoolean("miniNext", d.miniNext),
                 miniProgress = j.optBoolean("miniProgress", d.miniProgress),
                 miniGradient = j.optBoolean("miniGradient", d.miniGradient),
@@ -479,6 +479,19 @@ class VelourDatabase(context: Context) :
                 artworkTransitionStyle = ArtworkTransitionStyle.fromKey(
                     j.optString("artworkTransitionStyle", d.artworkTransitionStyle.key)
                 ),
+                allFilesFlowCompleted = j.optBoolean("allFilesFlowCompleted", d.allFilesFlowCompleted),
+                playerBgOpacity = j.optDouble("playerBgOpacity", d.playerBgOpacity.toDouble()).toFloat().coerceIn(0.65f, 1.0f),
+                playerGradientIntensity = j.optDouble("playerGradientIntensity", d.playerGradientIntensity.toDouble()).toFloat().coerceIn(0f, 1f),
+                playerAmbientIntensity = j.optDouble("playerAmbientIntensity", d.playerAmbientIntensity.toDouble()).toFloat().coerceIn(0f, 1f),
+                playerBgPreset = PlayerBgPreset.fromKey(j.optString("playerBgPreset", d.playerBgPreset.key)),
+                miniBorderAlpha = j.optDouble("miniBorderAlpha", d.miniBorderAlpha.toDouble()).toFloat().coerceIn(0f, 0.5f),
+                miniCornerRadius = j.optInt("miniCornerRadius", d.miniCornerRadius).coerceIn(12, 32),
+                miniBottomGap = j.optInt("miniBottomGap", d.miniBottomGap).coerceIn(0, 22),
+                miniHorizontalInset = j.optInt("miniHorizontalInset", d.miniHorizontalInset).coerceIn(0, 16),
+                navOpacity = j.optDouble("navOpacity", d.navOpacity.toDouble()).toFloat().coerceIn(0.18f, 0.98f),
+                navBorderAlpha = j.optDouble("navBorderAlpha", d.navBorderAlpha.toDouble()).toFloat().coerceIn(0f, 0.5f),
+                navCornerRadius = j.optInt("navCornerRadius", d.navCornerRadius).coerceIn(14, 32),
+                navGlowIntensity = j.optDouble("navGlowIntensity", d.navGlowIntensity.toDouble()).toFloat().coerceIn(0.2f, 1f),
             )
         } catch (_: Throwable) {
             Settings()
@@ -567,6 +580,19 @@ class VelourDatabase(context: Context) :
             put("motionIntensity", s.motionIntensity.key)
             put("artworkGlow", s.artworkGlow)
             put("artworkTransitionStyle", s.artworkTransitionStyle.key)
+            put("allFilesFlowCompleted", s.allFilesFlowCompleted)
+            put("playerBgOpacity", s.playerBgOpacity.toDouble())
+            put("playerGradientIntensity", s.playerGradientIntensity.toDouble())
+            put("playerAmbientIntensity", s.playerAmbientIntensity.toDouble())
+            put("playerBgPreset", s.playerBgPreset.key)
+            put("miniBorderAlpha", s.miniBorderAlpha.toDouble())
+            put("miniCornerRadius", s.miniCornerRadius)
+            put("miniBottomGap", s.miniBottomGap)
+            put("miniHorizontalInset", s.miniHorizontalInset)
+            put("navOpacity", s.navOpacity.toDouble())
+            put("navBorderAlpha", s.navBorderAlpha.toDouble())
+            put("navCornerRadius", s.navCornerRadius)
+            put("navGlowIntensity", s.navGlowIntensity.toDouble())
         }
         prefs.edit().putString(KEY_SETTINGS, j.toString()).apply()
     }

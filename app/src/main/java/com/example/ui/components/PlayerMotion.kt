@@ -36,13 +36,16 @@ import com.example.data.ArtworkTransitionStyle
 import com.example.data.MotionIntensity
 import com.example.data.Track
 import com.example.ui.theme.Velour
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * Decorative playback-aware motion frame around album artwork.
+ * Refined decorative playback-aware motion stage around album artwork.
  *
- * Strictly lightweight GPU transforms + simple Canvas glow/ring accent.
+ * Strictly lightweight GPU transforms + simple Canvas layered halo & hairline ring.
  * Does NOT capture, analyze, or visualize audio (no RECORD_AUDIO or Visualizer API).
- * Automatically settles and stops infinite transitions when paused, disabled,
+ * Automatically settles and stops all infinite transitions when paused, disabled,
  * or when reduced-motion preferences are active.
  */
 @Composable
@@ -64,13 +67,13 @@ fun ArtworkMotionStage(
     val animateActive = motionEnabled && isPlaying && !reduceMotion && allowDecor
     val factor = intensity.scaleFactor
 
-    // Only instantiate InfiniteTransition when actively playing & enabled so zero CPU/GPU frames run when idle
+    // Only instantiate InfiniteTransitions when actively playing & enabled so zero CPU/GPU frames run when idle
     val breathPhase by if (animateActive) {
         rememberInfiniteTransition(label = "velourArtworkBreath").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "breathPhase",
@@ -84,7 +87,7 @@ fun ArtworkMotionStage(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 12000, easing = LinearEasing),
+                animation = tween(durationMillis = 11000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "ringPhase",
@@ -93,28 +96,35 @@ fun ArtworkMotionStage(
         remember { mutableFloatStateOf(0f) }
     }
 
-    // Smoothly settle scale when pausing or toggling Motion off
+    // Smoothly settle scale and floating offset when pausing or toggling Motion off
     val targetScale = when {
         !motionEnabled || reduceMotion || disableEffects -> 1f
-        isPlaying -> 1f + (0.016f * factor * (0.35f + 0.65f * breathPhase))
-        else -> 0.972f
+        isPlaying -> 1f + (0.018f * factor * (0.35f + 0.65f * breathPhase))
+        else -> 0.968f
     }
     val artworkScale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = tween(durationMillis = if (isPlaying) 280 else 420, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (isPlaying) 320 else 460, easing = FastOutSlowInEasing),
         label = "artworkScale",
+    )
+
+    val targetFloatDp = if (animateActive) (sin(ringPhase * 2f * PI).toFloat() * 2.2f * factor.coerceAtMost(1.25f)) else 0f
+    val floatY by animateFloatAsState(
+        targetValue = targetFloatDp,
+        animationSpec = tween(durationMillis = if (animateActive) 180 else 420),
+        label = "artworkFloatY",
     )
 
     val showGlow = artworkGlowEnabled && allowDecor
     val glowAlphaTarget = when {
         !showGlow -> 0f
-        animateActive -> (0.20f + 0.14f * breathPhase) * factor.coerceAtMost(1.25f)
+        animateActive -> (0.22f + 0.14f * breathPhase) * factor.coerceAtMost(1.25f)
         isPlaying -> 0.22f
-        else -> 0.11f
+        else -> 0.10f
     }
     val glowAlpha by animateFloatAsState(
-        targetValue = glowAlphaTarget.coerceIn(0f, 0.42f),
-        animationSpec = tween(durationMillis = 420),
+        targetValue = glowAlphaTarget.coerceIn(0f, 0.44f),
+        animationSpec = tween(durationMillis = 440),
         label = "glowAlpha",
     )
 
@@ -129,12 +139,15 @@ fun ArtworkMotionStage(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val minDim = size.minDimension
                 val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                val pulseRadius = minDim * (0.60f + if (animateActive) 0.07f * factor * breathPhase else 0f)
+                val driftAngle = ringPhase * 2f * PI.toFloat()
+
+                // Primary breathing core halo
+                val pulseRadius = minDim * (0.62f + if (animateActive) 0.08f * factor * breathPhase else 0f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
                             accent1.copy(alpha = glowAlpha),
-                            accent2.copy(alpha = glowAlpha * 0.45f),
+                            accent2.copy(alpha = glowAlpha * 0.42f),
                             Color.Transparent,
                         ),
                         center = center,
@@ -144,18 +157,38 @@ fun ArtworkMotionStage(
                     center = center,
                 )
 
-                // Subtle expanding hairline ring while playing & motion enabled
+                // Secondary subtle orbiting light accent while playing
                 if (animateActive) {
-                    val expand = ringPhase
-                    val ringAlpha = (1f - expand) * 0.20f * factor.coerceAtMost(1.3f)
-                    if (ringAlpha > 0.01f) {
-                        val ringRadius = minDim * (0.48f + 0.16f * expand)
-                        drawCircle(
-                            color = accent1.copy(alpha = ringAlpha),
-                            radius = ringRadius,
-                            center = center,
-                            style = Stroke(width = 1.2.dp.toPx()),
-                        )
+                    val orbitCenter = Offset(
+                        x = center.x + cos(driftAngle) * minDim * 0.14f,
+                        y = center.y + sin(driftAngle) * minDim * 0.10f,
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                t.accent.copy(alpha = glowAlpha * 0.34f),
+                                Color.Transparent,
+                            ),
+                            center = orbitCenter,
+                            radius = minDim * 0.46f,
+                        ),
+                        radius = minDim * 0.46f,
+                        center = orbitCenter,
+                    )
+
+                    // Twin gentle expanding hairline rings
+                    for (offset in listOf(0f, 0.5f)) {
+                        val expand = (ringPhase + offset) % 1f
+                        val ringAlpha = (1f - expand) * 0.18f * factor.coerceAtMost(1.25f)
+                        if (ringAlpha > 0.01f) {
+                            val ringRadius = minDim * (0.49f + 0.16f * expand)
+                            drawCircle(
+                                color = accent1.copy(alpha = ringAlpha),
+                                radius = ringRadius,
+                                center = center,
+                                style = Stroke(width = 1.1.dp.toPx()),
+                            )
+                        }
                     }
                 }
             }
@@ -167,6 +200,7 @@ fun ArtworkMotionStage(
                 .graphicsLayer {
                     scaleX = artworkScale
                     scaleY = artworkScale
+                    translationY = floatY.dp.toPx()
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -194,19 +228,20 @@ private fun artworkContentTransform(
     }
     return when (style) {
         ArtworkTransitionStyle.CROSSFADE -> {
-            fadeIn(tween(260, easing = FastOutSlowInEasing)) togetherWith
-                fadeOut(tween(200, easing = FastOutSlowInEasing))
+            (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.97f, animationSpec = tween(300, easing = FastOutSlowInEasing))) togetherWith
+                fadeOut(tween(220, easing = FastOutSlowInEasing))
         }
         ArtworkTransitionStyle.SLIDE -> {
-            (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 6 } +
-                fadeIn(tween(240))) togetherWith
-                (slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 6 } +
-                    fadeOut(tween(180)))
+            (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 5 } +
+                fadeIn(tween(250))) togetherWith
+                (slideOutHorizontally(tween(250, easing = FastOutSlowInEasing)) { -it / 5 } +
+                    fadeOut(tween(190)))
         }
         ArtworkTransitionStyle.SCALE -> {
-            (scaleIn(initialScale = 0.92f, animationSpec = tween(280, easing = FastOutSlowInEasing)) +
-                fadeIn(tween(240))) togetherWith
-                (scaleOut(targetScale = 1.04f, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+            (scaleIn(initialScale = 0.90f, animationSpec = tween(300, easing = FastOutSlowInEasing)) +
+                fadeIn(tween(260))) togetherWith
+                (scaleOut(targetScale = 1.05f, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
                     fadeOut(tween(180)))
         }
     }
