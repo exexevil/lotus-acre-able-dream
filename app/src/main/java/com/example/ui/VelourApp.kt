@@ -5,6 +5,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -31,7 +35,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -65,6 +71,8 @@ import com.example.ui.screens.PlayerOverlay
 import com.example.ui.screens.SheetsAndDialogsHost
 import com.example.ui.theme.Velour
 import com.example.ui.theme.VelourTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
@@ -90,6 +98,37 @@ fun VelourApp(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val progressSec by vm.progressSec.collectAsStateWithLifecycle()
     val density = LocalDensity.current
+    val tabFade = remember { Animatable(1f) }
+    val tabTransitionScope = rememberCoroutineScope()
+    var tabTransitionJob by remember { mutableStateOf<Job?>(null) }
+
+    val selectMainTab: (Screen) -> Unit = { target ->
+        if (target != state.screen || state.stack.isNotEmpty()) {
+            tabTransitionJob?.cancel()
+            tabTransitionJob = tabTransitionScope.launch {
+                if (state.settings.reduceMotion) {
+                    tabFade.snapTo(1f)
+                    vm.tab(target)
+                } else {
+                    tabFade.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(
+                            durationMillis = 115,
+                            easing = FastOutLinearInEasing,
+                        ),
+                    )
+                    vm.tab(target)
+                    tabFade.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(
+                            durationMillis = 210,
+                            easing = LinearOutSlowInEasing,
+                        ),
+                    )
+                }
+            }
+        }
+    }
 
     val hasTrack = state.playback.trackId != null
     val expandState = rememberPlayerExpansionState(initialOpen = state.playerOpen && hasTrack)
@@ -160,7 +199,7 @@ fun VelourApp(
                             VelourNavRail(
                                 screen = state.screen,
                                 settings = state.settings,
-                                onSelectTab = vm::tab,
+                                onSelectTab = selectMainTab,
                             )
                         }
                         Box(
@@ -180,6 +219,7 @@ fun VelourApp(
                                     state = state,
                                     progressSec = progressSec,
                                     vm = vm,
+                                    contentAlpha = tabFade.value,
                                     onPickFiles = onPickFiles,
                                     onPickFolder = onPickFolder,
                                     onImportLyrics = onImportLyrics,
@@ -195,6 +235,7 @@ fun VelourApp(
                                     state = state,
                                     progressSec = progressSec,
                                     vm = vm,
+                                    onSelectTab = selectMainTab,
                                     includeDock = false,
                                     expandState = expandState,
                                     expandTravelPx = expandTravelPx,
@@ -228,6 +269,7 @@ fun VelourApp(
                                 state = state,
                                 progressSec = progressSec,
                                 vm = vm,
+                                contentAlpha = tabFade.value,
                                 onPickFiles = onPickFiles,
                                 onPickFolder = onPickFolder,
                                 onImportLyrics = onImportLyrics,
@@ -243,6 +285,7 @@ fun VelourApp(
                                 state = state,
                                 progressSec = progressSec,
                                 vm = vm,
+                                onSelectTab = selectMainTab,
                                 includeDock = true,
                                 expandState = expandState,
                                 expandTravelPx = expandTravelPx,
@@ -358,6 +401,7 @@ private fun MainBody(
     state: VelourUiState,
     progressSec: Double,
     vm: VelourViewModel,
+    contentAlpha: Float,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
     onImportLyrics: () -> Unit,
@@ -368,6 +412,11 @@ private fun MainBody(
     onOpenAppSettings: () -> Unit,
 ) {
     val t = Velour.tokens
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = contentAlpha },
+    ) {
     if (!state.ready) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
@@ -396,6 +445,7 @@ private fun MainBody(
             onOpenAppSettings = onOpenAppSettings,
         )
     }
+    }
 }
 
 @Composable
@@ -403,6 +453,7 @@ private fun BottomBars(
     state: VelourUiState,
     progressSec: Double,
     vm: VelourViewModel,
+    onSelectTab: (Screen) -> Unit,
     includeDock: Boolean,
     expandState: PlayerExpansionState,
     expandTravelPx: Float,
@@ -532,7 +583,7 @@ private fun BottomBars(
                 expandState = expandState,
                 expandTravelPx = expandTravelPx,
                 onExpandCommitted = { vm.setPlayerOpen(true) },
-                onSelectTab = vm::tab,
+                onSelectTab = onSelectTab,
                 modifier = Modifier.graphicsLayer {
                     if (p > 0.001f) {
                         translationY = p * dockDropPx
