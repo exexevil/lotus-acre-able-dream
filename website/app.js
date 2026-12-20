@@ -575,4 +575,28 @@
   initEqualizerDemo();
   initLyricsDemo();
   initInteractiveDock();
+
+  // ---- Section tab transition: soft fade between in-page destinations ----
+  // Only animates the destination section after an internal navigation link is used.
+  // Existing navigation, scrolling, layout and interactive components remain unchanged.
+  if (!reducedMotion) {
+    let sectionFadeTimer = 0;
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest('a[href^="#"]');
+      if (!link) return;
+      const id = decodeURIComponent(link.getAttribute("href").slice(1));
+      if (!id) return;
+      const destination = document.getElementById(id);
+      if (!destination || !destination.matches("section")) return;
+
+      destination.classList.remove("section-tab-fade");
+      void destination.offsetWidth;
+      destination.classList.add("section-tab-fade");
+      window.clearTimeout(sectionFadeTimer);
+      sectionFadeTimer = window.setTimeout(() => {
+        destination.classList.remove("section-tab-fade");
+      }, 760);
+    });
+  }
+
 })();
