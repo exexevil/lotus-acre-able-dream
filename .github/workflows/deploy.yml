@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "website/**"
+      - "README.md"
+      - "index.html"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
