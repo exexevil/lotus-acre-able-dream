@@ -77,6 +77,7 @@ import com.example.data.mostTracks
 import com.example.data.recentTracks
 import com.example.data.searchLibrary
 import com.example.data.sortTracks
+import com.example.ui.LocalBottomOverlayPadding
 import com.example.ui.VelourUiState
 import com.example.ui.VelourViewModel
 import com.example.ui.components.ArtImage
@@ -214,7 +215,7 @@ private fun HomeView(
             start = t.pagePaddingX,
             end = t.pagePaddingX,
             top = 20.dp,
-            bottom = 28.dp,
+            bottom = 28.dp + LocalBottomOverlayPadding.current,
         ),
         verticalArrangement = Arrangement.spacedBy(t.stackGap),
     ) {
@@ -617,7 +618,7 @@ private fun TrackBrowser(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current),
     ) {
         item(key = "header") {
             LibraryHeader(
@@ -739,7 +740,7 @@ private fun AlbumsView(
     val cols = state.settings.gridColumns
     val rows = remember(albums, cols) { albums.chunked(cols) }
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current)) {
         item {
             LibraryHeader("Albums", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
                 vm.open(Screen.SettingsHome)
@@ -792,7 +793,7 @@ private fun ArtistsView(
     val t = Velour.tokens
     val artists = remember(tracks) { groupArtists(tracks) }
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current)) {
         item {
             LibraryHeader("Artists", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
                 vm.open(Screen.SettingsHome)
@@ -838,7 +839,7 @@ private fun FoldersView(
         groupFolders(state.tracks).filter { it.folder !in state.settings.hiddenFolders }
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current)) {
         item {
             LibraryHeader("Folders", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
                 vm.open(Screen.SettingsHome)
@@ -883,7 +884,7 @@ private fun PlaylistsView(
     onPickFiles: () -> Unit,
 ) {
     val t = Velour.tokens
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current)) {
         item {
             LibraryHeader("Playlists", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
                 vm.open(Screen.SettingsHome)
@@ -954,7 +955,7 @@ private fun PlaylistDetailView(
         playlist.trackIds.mapNotNull { tid -> state.tracks.firstOrNull { it.id == tid } }
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current)) {
         item {
             LibraryHeader(playlist.name, showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
                 vm.open(Screen.SettingsHome)
@@ -1060,7 +1061,7 @@ private fun SearchView(
             start = t.pagePaddingX,
             end = t.pagePaddingX,
             top = 20.dp,
-            bottom = 28.dp,
+            bottom = 28.dp + LocalBottomOverlayPadding.current,
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

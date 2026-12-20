@@ -27,11 +27,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,6 +66,14 @@ import com.example.ui.screens.SheetsAndDialogsHost
 import com.example.ui.theme.Velour
 import com.example.ui.theme.VelourTheme
 import kotlin.math.abs
+
+/**
+ * Measured height (including system navigation bar inset) of the floating bottom overlay
+ * (MiniPlayer + separation gap + VelourDock). Scrollable screens add this to their bottom
+ * contentPadding so content flows underneath the transparent floating controls while the
+ * final item still scrolls cleanly above them.
+ */
+val LocalBottomOverlayPadding = staticCompositionLocalOf { 0.dp }
 
 @Composable
 fun VelourApp(
@@ -113,6 +123,7 @@ fun VelourApp(
     ) {
         val t = Velour.tokens
         var containerHeightPx by remember { mutableFloatStateOf(0f) }
+        var bottomOverlayPx by remember { mutableFloatStateOf(0f) }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -126,6 +137,7 @@ fun VelourApp(
             val dockDropPx = with(density) { 96.dp.toPx() }
             val miniLiftPx = with(density) { 44.dp.toPx() }
             val p = expandState.currentProgress
+            val bottomOverlayDp = if (!isFullScreenLyrics) with(density) { bottomOverlayPx.toDp() } else 0.dp
 
             // Main library layer softly recedes as the player expands under the user's finger
             val mainContentModifier = Modifier
@@ -139,74 +151,78 @@ fun VelourApp(
                     }
                 }
 
-            if (isWide) {
-                Row(
-                    modifier = mainContentModifier
-                        .statusBarsPadding()
-                        .navigationBarsPadding(),
-                ) {
-                    if (!isFullScreenLyrics) {
-                        VelourNavRail(
-                            screen = state.screen,
-                            settings = state.settings,
-                            onSelectTab = vm::tab,
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+            CompositionLocalProvider(LocalBottomOverlayPadding provides bottomOverlayDp) {
+                if (isWide) {
+                    Row(
+                        modifier = mainContentModifier.statusBarsPadding(),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .widthIn(max = 768.dp),
-                        ) {
-                            MainBody(
-                                state = state,
-                                progressSec = progressSec,
-                                vm = vm,
-                                onPickFiles = onPickFiles,
-                                onPickFolder = onPickFolder,
-                                onImportLyrics = onImportLyrics,
-                                onRequestNotifications = onRequestNotifications,
-                                onOpenNotificationSettings = onOpenNotificationSettings,
-                                onRequestMediaAudio = onRequestMediaAudio,
-                                onOpenAllFilesSettings = onOpenAllFilesSettings,
-                                onOpenAppSettings = onOpenAppSettings,
-                            )
-                        }
                         if (!isFullScreenLyrics) {
-                            BottomBars(
-                                state = state,
-                                progressSec = progressSec,
-                                vm = vm,
-                                includeDock = false,
-                                expandState = expandState,
-                                expandTravelPx = expandTravelPx,
-                                dockDropPx = dockDropPx,
-                                miniLiftPx = miniLiftPx,
+                            VelourNavRail(
+                                screen = state.screen,
+                                settings = state.settings,
+                                onSelectTab = vm::tab,
                             )
                         }
-                    }
-                }
-            } else {
-                Box(
-                    modifier = mainContentModifier
-                        .statusBarsPadding()
-                        .navigationBarsPadding(),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
+                                .then(if (isFullScreenLyrics) Modifier.navigationBarsPadding() else Modifier),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth()
+                                    .widthIn(max = 768.dp)
+                                    .align(Alignment.TopCenter),
+                            ) {
+                                MainBody(
+                                    state = state,
+                                    progressSec = progressSec,
+                                    vm = vm,
+                                    onPickFiles = onPickFiles,
+                                    onPickFolder = onPickFolder,
+                                    onImportLyrics = onImportLyrics,
+                                    onRequestNotifications = onRequestNotifications,
+                                    onOpenNotificationSettings = onOpenNotificationSettings,
+                                    onRequestMediaAudio = onRequestMediaAudio,
+                                    onOpenAllFilesSettings = onOpenAllFilesSettings,
+                                    onOpenAppSettings = onOpenAppSettings,
+                                )
+                            }
+                            if (!isFullScreenLyrics) {
+                                BottomBars(
+                                    state = state,
+                                    progressSec = progressSec,
+                                    vm = vm,
+                                    includeDock = false,
+                                    expandState = expandState,
+                                    expandTravelPx = expandTravelPx,
+                                    dockDropPx = dockDropPx,
+                                    miniLiftPx = miniLiftPx,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .onSizeChanged {
+                                            val h = it.height.toFloat()
+                                            if (h != bottomOverlayPx) bottomOverlayPx = h
+                                        }
+                                        .navigationBarsPadding(),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = mainContentModifier
+                            .statusBarsPadding()
+                            .then(if (isFullScreenLyrics) Modifier.navigationBarsPadding() else Modifier),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
                                 .fillMaxWidth()
-                                .widthIn(max = 768.dp),
+                                .widthIn(max = 768.dp)
+                                .align(Alignment.TopCenter),
                         ) {
                             MainBody(
                                 state = state,
@@ -232,6 +248,13 @@ fun VelourApp(
                                 expandTravelPx = expandTravelPx,
                                 dockDropPx = dockDropPx,
                                 miniLiftPx = miniLiftPx,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .onSizeChanged {
+                                        val h = it.height.toFloat()
+                                        if (h != bottomOverlayPx) bottomOverlayPx = h
+                                    }
+                                    .navigationBarsPadding(),
                             )
                         }
                     }
@@ -279,8 +302,15 @@ fun VelourApp(
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 112.dp),
+                    .then(
+                        if (bottomOverlayDp > 0.dp) {
+                            Modifier.padding(bottom = bottomOverlayDp + 10.dp)
+                        } else {
+                            Modifier
+                                .navigationBarsPadding()
+                                .padding(bottom = 24.dp)
+                        }
+                    ),
             ) {
                 if (toast != null) VelourToast(toast)
             }
@@ -378,6 +408,7 @@ private fun BottomBars(
     expandTravelPx: Float,
     dockDropPx: Float,
     miniLiftPx: Float,
+    modifier: Modifier = Modifier,
 ) {
     val t = Velour.tokens
     val hasTrack = state.playback.trackId != null
@@ -388,7 +419,7 @@ private fun BottomBars(
     val minFlingDispPx = with(density) { 42.dp.toPx() }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 768.dp),
     ) {

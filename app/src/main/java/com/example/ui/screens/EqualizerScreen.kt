@@ -69,6 +69,7 @@ import com.example.playback.EqCapabilities
 import com.example.playback.EqPresets
 import com.example.playback.EqualizerConfig
 import com.example.playback.formatFreqHz
+import com.example.ui.LocalBottomOverlayPadding
 import com.example.ui.VelourViewModel
 import com.example.ui.components.VelourIconButton
 import com.example.ui.theme.Velour
@@ -99,7 +100,7 @@ fun EqualizerScreen(
             start = t.pagePaddingX,
             end = t.pagePaddingX,
             top = 18.dp,
-            bottom = 36.dp,
+            bottom = 36.dp + LocalBottomOverlayPadding.current,
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

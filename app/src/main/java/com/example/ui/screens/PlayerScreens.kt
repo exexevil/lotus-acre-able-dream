@@ -82,6 +82,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -106,6 +108,7 @@ import com.example.data.TransportStyle
 import com.example.data.formatClock
 import com.example.data.shouldDismissPlayer
 import com.example.data.shouldExpandPlayer
+import com.example.data.shouldExpandPlayerFromThumbnail
 import com.example.data.speedLabel
 import com.example.ui.VelourUiState
 import com.example.ui.VelourViewModel
@@ -204,12 +207,12 @@ fun MiniPlayer(
     val extraInset = s.miniHorizontalInset.coerceIn(0, 16).dp
 
     val bgColor = when (s.miniStyle) {
-        MiniStyle.CLEAR_GLASS -> Color(0xFF0A0C12).copy(alpha = (miniAlpha * 0.56f).coerceIn(0.14f, 0.72f))
-        MiniStyle.FROSTED -> lerp(t.surface, Color.White, 0.07f).copy(alpha = (miniAlpha * 0.84f).coerceIn(0.24f, 0.90f))
-        MiniStyle.GLASS -> lerp(Color(0xFF0C0E14), t.surface, 0.65f).copy(alpha = miniAlpha)
-        MiniStyle.AMBIENT -> lerp(t.surface, t.ambient1, 0.28f).copy(alpha = miniAlpha.coerceIn(0.32f, 0.96f))
-        MiniStyle.GRADIENT -> t.surface.copy(alpha = miniAlpha)
-        MiniStyle.MINIMAL -> t.surface.copy(alpha = (miniAlpha * 0.68f).coerceIn(0.16f, 0.85f))
+        MiniStyle.CLEAR_GLASS -> Color(0xFF0A0C12).copy(alpha = (miniAlpha * 0.48f).coerceIn(0.12f, 0.66f))
+        MiniStyle.FROSTED -> lerp(t.surface, Color.White, 0.08f).copy(alpha = (miniAlpha * 0.72f).coerceIn(0.20f, 0.84f))
+        MiniStyle.GLASS -> lerp(Color(0xFF0C0E14), t.surface, 0.60f).copy(alpha = (miniAlpha * 0.76f).coerceIn(0.16f, 0.86f))
+        MiniStyle.AMBIENT -> lerp(t.surface, t.ambient1, 0.28f).copy(alpha = (miniAlpha * 0.78f).coerceIn(0.22f, 0.88f))
+        MiniStyle.GRADIENT -> t.surface.copy(alpha = (miniAlpha * 0.78f).coerceIn(0.20f, 0.88f))
+        MiniStyle.MINIMAL -> t.surface.copy(alpha = (miniAlpha * 0.56f).coerceIn(0.12f, 0.78f))
         MiniStyle.SOLID -> t.surface
     }
 
@@ -250,6 +253,8 @@ fun MiniPlayer(
     val dragX = remember { Animatable(0f) }
     var rawDragX by remember { mutableFloatStateOf(0f) }
     var miniAxis by remember { mutableStateOf(MiniDragAxis.NONE) }
+    var cardCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var thumbCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val currentPlayback by rememberUpdatedState(pb)
 
     val shownDragX = if (miniAxis == MiniDragAxis.HORIZONTAL) rawDragX else dragX.value
@@ -327,6 +332,7 @@ fun MiniPlayer(
                     } else Modifier
                 )
                 .border(1.dp, borderBrush, shape)
+                .onGloballyPositioned { cardCoords = it }
                 .pointerInput(
                     swipeTrackEnabled,
                     swipeUpEnabled,
@@ -340,6 +346,13 @@ fun MiniPlayer(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val pointerId = down.id
+                        val c = cardCoords
+                        val tc = thumbCoords
+                        val startedOnThumbnail = if (c != null && tc != null && c.isAttached && tc.isAttached) {
+                            c.localBoundingBoxOf(tc, clipBounds = false).contains(down.position)
+                        } else {
+                            false
+                        }
                         val velocityTracker = VelocityTracker()
                         velocityTracker.addPosition(down.uptimeMillis, down.position)
                         var totalDx = 0f
@@ -412,12 +425,21 @@ fun MiniPlayer(
                             } else if (completedAxis == MiniDragAxis.VERTICAL_EXPAND) {
                                 val upwardDist = -totalDy
                                 val upwardVel = -vel.y
-                                val open = settled && shouldExpandPlayer(
-                                    upwardDistancePx = upwardDist,
-                                    expandTravelPx = expandTravel,
-                                    upwardVelocityPxPerSec = upwardVel,
-                                    minFlingDisplacementPx = minFlingDispPx,
-                                )
+                                val open = settled && if (startedOnThumbnail) {
+                                    shouldExpandPlayerFromThumbnail(
+                                        upwardDistancePx = upwardDist,
+                                        expandTravelPx = expandTravel,
+                                        upwardVelocityPxPerSec = upwardVel,
+                                        minFlingDisplacementPx = minFlingDispPx,
+                                    )
+                                } else {
+                                    shouldExpandPlayer(
+                                        upwardDistancePx = upwardDist,
+                                        expandTravelPx = expandTravel,
+                                        upwardVelocityPxPerSec = upwardVel,
+                                        minFlingDisplacementPx = minFlingDispPx,
+                                    )
+                                }
                                 if (open && hapticsEnabled) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
@@ -460,7 +482,10 @@ fun MiniPlayer(
                     title = track.title,
                     revision = state.artRevision,
                     shape = RoundedCornerShape((corner * 0.62f).coerceAtLeast(8.dp)),
-                    modifier = Modifier.size(if (s.miniCompact) 38.dp else 44.dp),
+                    modifier = Modifier
+                        .size(if (s.miniCompact) 38.dp else 44.dp)
+                        .onGloballyPositioned { thumbCoords = it }
+                        .testTag("mini_player_artwork"),
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -505,7 +530,7 @@ fun MiniPlayer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.5.dp)
-                        .background(t.line.copy(alpha = 0.65f)),
+                        .background(t.fg.copy(alpha = 0.14f)),
                 ) {
                     Box(
                         modifier = Modifier

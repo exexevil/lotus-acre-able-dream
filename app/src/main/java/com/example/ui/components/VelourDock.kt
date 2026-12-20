@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -144,8 +145,8 @@ fun VelourDock(
 
     val dockBg = when (settings.navStyle) {
         NavStyle.SOLID -> t.surface
-        NavStyle.TRANSLUCENT -> t.surface.copy(alpha = (navAlpha * 0.96f).coerceIn(0.25f, 0.96f))
-        NavStyle.GLASS -> lerp(Color(0xFF0A0C12), t.surface, 0.62f).copy(alpha = navAlpha)
+        NavStyle.TRANSLUCENT -> t.surface.copy(alpha = (navAlpha * 0.82f).coerceIn(0.18f, 0.88f))
+        NavStyle.GLASS -> lerp(Color(0xFF0A0C12), t.surface, 0.58f).copy(alpha = (navAlpha * 0.78f).coerceIn(0.16f, 0.86f))
     }
 
     val dockBorderBrush = remember(settings.navStyle, borderAlpha, t.fg, t.line) {
@@ -400,7 +401,7 @@ fun VelourDock(
                                     if (settings.navGlowEnabled && isDragging) {
                                         t.accent.copy(alpha = 0.24f * glowStrength)
                                     } else {
-                                        t.surface2.copy(alpha = if (settings.navStyle == NavStyle.SOLID) 1f else 0.72f)
+                                        t.surface2.copy(alpha = if (settings.navStyle == NavStyle.SOLID) 1f else 0.58f)
                                     }
                                 )
                                 .then(
@@ -516,16 +517,29 @@ fun VelourNavRail(
     onSelectTab: (Screen) -> Unit,
 ) {
     val t = Velour.tokens
+    val navAlpha = settings.navOpacity.coerceIn(0.18f, 0.98f)
+    val railBorderAlpha = settings.navBorderAlpha.coerceIn(0f, 0.5f)
     val railBg = when (settings.navStyle) {
         NavStyle.SOLID -> t.surface
-        NavStyle.TRANSLUCENT, NavStyle.GLASS -> t.surface.copy(alpha = settings.navOpacity.coerceIn(0.25f, 0.96f))
+        NavStyle.TRANSLUCENT -> t.surface.copy(alpha = (navAlpha * 0.82f).coerceIn(0.18f, 0.88f))
+        NavStyle.GLASS -> lerp(Color(0xFF0A0C12), t.surface, 0.58f).copy(alpha = (navAlpha * 0.78f).coerceIn(0.16f, 0.86f))
     }
     Column(
         modifier = Modifier
             .fillMaxHeight()
             .width(88.dp)
             .background(railBg)
-            .border(width = 1.dp, color = t.fg.copy(alpha = settings.navBorderAlpha.coerceIn(0f, 0.5f)))
+            .drawBehind {
+                if (railBorderAlpha > 0f) {
+                    drawLine(
+                        color = t.fg.copy(alpha = railBorderAlpha * 0.75f),
+                        start = Offset(size.width, 0f),
+                        end = Offset(size.width, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+            }
+            .navigationBarsPadding()
             .padding(vertical = 20.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -533,11 +547,12 @@ fun VelourNavRail(
         settings.navItems.forEach { id ->
             val active = screen.matchesTab(id)
             val tint = if (active) t.accent else t.muted
+            val pillAlpha = if (settings.navStyle == NavStyle.SOLID) 1f else 0.58f
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (active && settings.navIndicator == NavIndicator.PILL) t.surface2 else Color.Transparent)
+                    .background(if (active && settings.navIndicator == NavIndicator.PILL) t.surface2.copy(alpha = pillAlpha) else Color.Transparent)
                     .clickable { onSelectTab(id.toScreen()) }
                     .padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

@@ -88,6 +88,7 @@ import com.example.data.FileKind
 import com.example.data.FileRepository
 import com.example.data.FileSort
 import com.example.data.FileThumbCache
+import com.example.ui.LocalBottomOverlayPadding
 import com.example.ui.VelourUiState
 import com.example.ui.VelourViewModel
 import com.example.ui.components.EmptyLine
@@ -539,7 +540,7 @@ fun FileBrowserScreen(
             else -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = t.pagePaddingX, end = t.pagePaddingX, top = 4.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(start = t.pagePaddingX, end = t.pagePaddingX, top = 4.dp, bottom = 24.dp + LocalBottomOverlayPadding.current),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     items(sortedEntries, key = { it.path }) { entry ->

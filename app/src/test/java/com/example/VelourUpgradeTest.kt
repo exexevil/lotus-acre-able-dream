@@ -212,5 +212,83 @@ class VelourUpgradeTest {
         assertTrue(d.navOpacity in 0.18f..0.98f)
         assertTrue(d.miniBottomGap >= 0)
     }
+
+    @Test
+    fun thumbnailSwipe_usesExact33PercentThresholdAndPreservesGlobalDefault() {
+        val travel = 1000f
+        val minDisp = 80f
+
+        // Verify constant matches exact 33%
+        assertEquals(0.33f, com.example.data.THUMBNAIL_EXPAND_FRACTION, 0.0001f)
+
+        // Between 28% and 33%: global default expands (28% preserved), thumbnail does NOT expand
+        assertTrue(
+            com.example.data.shouldExpandPlayer(
+                upwardDistancePx = 290f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 100f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+        assertFalse(
+            com.example.data.shouldExpandPlayerFromThumbnail(
+                upwardDistancePx = 290f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 100f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+
+        // Just below 33% (32.9%) and slow -> must NOT expand
+        assertFalse(
+            com.example.data.shouldExpandPlayerFromThumbnail(
+                upwardDistancePx = 329f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 0f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+
+        // Exactly 33% -> MUST expand
+        assertTrue(
+            com.example.data.shouldExpandPlayerFromThumbnail(
+                upwardDistancePx = 330f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 0f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+
+        // Above 33% -> MUST expand
+        assertTrue(
+            com.example.data.shouldExpandPlayerFromThumbnail(
+                upwardDistancePx = 380f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 0f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+
+        // Short accidental upward movement even with high velocity -> must NOT expand
+        assertFalse(
+            com.example.data.shouldExpandPlayerFromThumbnail(
+                upwardDistancePx = 35f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 2000f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+
+        // Deliberate fast upward fling past min displacement -> consistent with existing policy
+        assertTrue(
+            com.example.data.shouldExpandPlayerFromThumbnail(
+                upwardDistancePx = 120f,
+                expandTravelPx = travel,
+                upwardVelocityPxPerSec = 1200f,
+                minFlingDisplacementPx = minDisp,
+            )
+        )
+    }
 }
+
 

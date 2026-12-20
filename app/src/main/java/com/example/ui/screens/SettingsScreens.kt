@@ -86,6 +86,7 @@ import com.example.data.groupFolders
 import com.example.data.moveItem
 import com.example.data.speedLabel
 import com.example.playback.EqPresets
+import com.example.ui.LocalBottomOverlayPadding
 import com.example.ui.VelourUiState
 import com.example.ui.VelourViewModel
 import com.example.ui.components.PlayerLivePreview
@@ -106,7 +107,7 @@ fun SettingsHomeView(vm: VelourViewModel) {
             start = t.pagePaddingX,
             end = t.pagePaddingX,
             top = 20.dp,
-            bottom = 36.dp,
+            bottom = 36.dp + LocalBottomOverlayPadding.current,
         ),
     ) {
         item {
@@ -246,7 +247,7 @@ fun SettingsDetailView(
                         start = t.pagePaddingX,
                         end = t.pagePaddingX,
                         top = 6.dp,
-                        bottom = 36.dp,
+                        bottom = 36.dp + LocalBottomOverlayPadding.current,
                     ),
                 ) {
                     item {
@@ -407,7 +408,7 @@ fun SettingsDetailView(
             start = t.pagePaddingX,
             end = t.pagePaddingX,
             top = 20.dp,
-            bottom = 36.dp,
+            bottom = 36.dp + LocalBottomOverlayPadding.current,
         ),
     ) {
         item {

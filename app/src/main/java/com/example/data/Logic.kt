@@ -260,3 +260,26 @@ fun shouldExpandPlayer(
     return distanceMet || flingMet
 }
 
+const val THUMBNAIL_EXPAND_FRACTION: Float = 0.33f
+
+/**
+ * Evaluates whether an upward drag/fling originating specifically on the mini-player artwork thumbnail
+ * should expand the full-screen player. Uses an exact 33% fraction of measured [expandTravelPx]
+ * without altering [shouldExpandPlayer]'s global 28% default used by other entry points.
+ */
+fun shouldExpandPlayerFromThumbnail(
+    upwardDistancePx: Float,
+    expandTravelPx: Float,
+    upwardVelocityPxPerSec: Float,
+    minFlingDisplacementPx: Float,
+    flingVelocityThresholdPx: Float = 880f,
+): Boolean = shouldExpandPlayer(
+    upwardDistancePx = upwardDistancePx,
+    expandTravelPx = expandTravelPx,
+    upwardVelocityPxPerSec = upwardVelocityPxPerSec,
+    minFlingDisplacementPx = minFlingDisplacementPx,
+    expandFraction = THUMBNAIL_EXPAND_FRACTION,
+    flingVelocityThresholdPx = flingVelocityThresholdPx,
+)
+
+
