@@ -405,6 +405,7 @@ data class Settings(
     val resumeOnLaunch: Boolean = false,
     val speed: Float = 1f,
     val pauseWhenHidden: Boolean = false,
+    val crossfadeMs: Int = 0, // 0 = native gapless (default), 500..3000ms smooth transition fade
     val reduceMotion: Boolean = false,
     val disableEffects: Boolean = false,
     val lightweightArt: Boolean = false,
@@ -490,6 +491,7 @@ data class SessionState(
     val repeat: RepeatMode,
     val speed: Float,
     val wasPlaying: Boolean,
+    val currentTrackId: String? = null,
 )
 
 sealed interface MusicSheet {

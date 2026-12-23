@@ -90,6 +90,8 @@ fun VelourApp(
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
     onImportLyrics: () -> Unit,
+    onExportPlaylist: (String, String) -> Unit = { _, _ -> },
+    onImportPlaylist: () -> Unit = {},
     onRequestNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRequestMediaAudio: () -> Unit,
@@ -97,7 +99,6 @@ fun VelourApp(
     onOpenAppSettings: () -> Unit,
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
-    val progressSec by vm.progressSec.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val tabFade = remember { Animatable(1f) }
     val tabOffsetY = remember { Animatable(0f) }
@@ -237,13 +238,14 @@ fun VelourApp(
                             ) {
                                 MainBody(
                                     state = state,
-                                    progressSec = progressSec,
                                     vm = vm,
                                     contentAlpha = tabFade.value,
                                     contentOffsetY = tabOffsetY.value,
                                     onPickFiles = onPickFiles,
                                     onPickFolder = onPickFolder,
                                     onImportLyrics = onImportLyrics,
+                                    onExportPlaylist = onExportPlaylist,
+                                    onImportPlaylist = onImportPlaylist,
                                     onRequestNotifications = onRequestNotifications,
                                     onOpenNotificationSettings = onOpenNotificationSettings,
                                     onRequestMediaAudio = onRequestMediaAudio,
@@ -254,7 +256,6 @@ fun VelourApp(
                             if (!isFullScreenLyrics) {
                                 BottomBars(
                                     state = state,
-                                    progressSec = progressSec,
                                     vm = vm,
                                     onSelectTab = selectMainTab,
                                     includeDock = false,
@@ -288,13 +289,14 @@ fun VelourApp(
                         ) {
                             MainBody(
                                 state = state,
-                                progressSec = progressSec,
                                 vm = vm,
                                 contentAlpha = tabFade.value,
                                 contentOffsetY = tabOffsetY.value,
                                 onPickFiles = onPickFiles,
                                 onPickFolder = onPickFolder,
                                 onImportLyrics = onImportLyrics,
+                                onExportPlaylist = onExportPlaylist,
+                                onImportPlaylist = onImportPlaylist,
                                 onRequestNotifications = onRequestNotifications,
                                 onOpenNotificationSettings = onOpenNotificationSettings,
                                 onRequestMediaAudio = onRequestMediaAudio,
@@ -305,7 +307,6 @@ fun VelourApp(
                         if (!isFullScreenLyrics) {
                             BottomBars(
                                 state = state,
-                                progressSec = progressSec,
                                 vm = vm,
                                 onSelectTab = selectMainTab,
                                 includeDock = true,
@@ -352,7 +353,6 @@ fun VelourApp(
                 ) {
                     PlayerOverlay(
                         state = state,
-                        progressSec = progressSec,
                         expandState = expandState,
                         playerHeightPx = expandTravelPx,
                         vm = vm,
@@ -421,13 +421,14 @@ fun VelourApp(
 @Composable
 private fun MainBody(
     state: VelourUiState,
-    progressSec: Double,
     vm: VelourViewModel,
     contentAlpha: Float,
     contentOffsetY: Float,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
     onImportLyrics: () -> Unit,
+    onExportPlaylist: (String, String) -> Unit,
+    onImportPlaylist: () -> Unit,
     onRequestNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRequestMediaAudio: () -> Unit,
@@ -459,11 +460,12 @@ private fun MainBody(
     } else {
         LibraryScreenContent(
             state = state,
-            progressSec = progressSec,
             vm = vm,
             onPickFiles = onPickFiles,
             onPickFolder = onPickFolder,
             onImportLyrics = onImportLyrics,
+            onExportPlaylist = onExportPlaylist,
+            onImportPlaylist = onImportPlaylist,
             onRequestNotifications = onRequestNotifications,
             onOpenNotificationSettings = onOpenNotificationSettings,
             onRequestMediaAudio = onRequestMediaAudio,
@@ -477,7 +479,6 @@ private fun MainBody(
 @Composable
 private fun BottomBars(
     state: VelourUiState,
-    progressSec: Double,
     vm: VelourViewModel,
     onSelectTab: (Screen) -> Unit,
     includeDock: Boolean,
@@ -523,7 +524,6 @@ private fun BottomBars(
 
         MiniPlayer(
             state = state,
-            progressSec = progressSec,
             expandState = expandState,
             expandTravelPx = expandTravelPx,
             vm = vm,

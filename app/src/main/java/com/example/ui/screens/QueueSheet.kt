@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +72,7 @@ import com.example.ui.VelourViewModel
 import com.example.ui.components.ArtImage
 import com.example.ui.components.VelourIconButton
 import com.example.ui.theme.Velour
+import kotlinx.coroutines.launch
 
 @Immutable
 private data class QueueEntry(
@@ -103,6 +105,7 @@ fun QueueSheetContent(
     val density = LocalDensity.current
     val rowHeightPx = with(density) { 64.dp.toPx() }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     // Build occurrence-keyed queue entries once whenever queue or library map changes
     val entries = remember(queueIds, trackById) {
@@ -155,6 +158,14 @@ fun QueueSheetContent(
                     else -> "${currentIdx + 1} of ${queueIds.size} · ${upNextEntries.size} up next"
                 }
                 Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = if (pb.error != null) t.danger else t.muted)
+            }
+            if (queueIds.isNotEmpty()) {
+                TextButton(
+                    onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                    modifier = Modifier.testTag("queue_scroll_to_current"),
+                ) {
+                    Text("Current", color = t.accent)
+                }
             }
             TextButton(onClick = onClose, modifier = Modifier.testTag("queue_close_button")) {
                 Text("Close", color = t.muted)
@@ -397,6 +408,7 @@ private fun NowPlayingQueueCard(
                 path = track.artPath,
                 title = track.title,
                 revision = artRevision,
+                targetSizePx = 192,
                 modifier = Modifier.size(48.dp),
             )
         } else {
@@ -552,6 +564,7 @@ private fun QueueItemRow(
                 path = track.artPath,
                 title = track.title,
                 revision = artRevision,
+                targetSizePx = 192,
                 modifier = Modifier.size(40.dp),
             )
         } else {

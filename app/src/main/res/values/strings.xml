@@ -43,5 +43,7 @@
     <string name="continue_limited">Continue without full access</string>
     <string name="all_files_not_granted_hint">Access wasn’t granted yet. Playback of imported files still works — tap Retry anytime to enable full folder browsing and sync.</string>
     <string name="retry_access">Retry</string>
+    <string name="notif_channel_playback">Playback controls</string>
+    <string name="export_m3u">Export M3U8</string>
+    <string name="import_m3u">Import M3U8</string>
 </resources>
-

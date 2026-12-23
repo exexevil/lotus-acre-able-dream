@@ -1057,6 +1057,13 @@ fun SettingsDetailView(
                         options = SPEEDS.map { it to speedLabel(it) },
                         onSelect = { v -> vm.patchSettings { it.copy(speed = v) } },
                     )
+                    SettingChoiceRow(
+                        label = "Track transitions",
+                        detail = "Gapless preserves seamless album flow; crossfade softens track boundaries.",
+                        selected = s.crossfadeMs,
+                        options = listOf(0 to "Gapless", 1000 to "1s", 2000 to "2s", 3000 to "3s"),
+                        onSelect = { v -> vm.patchSettings { it.copy(crossfadeMs = v) } },
+                    )
                 }
 
                 SettingsPage.LIBRARY -> {

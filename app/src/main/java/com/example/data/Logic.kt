@@ -282,4 +282,157 @@ fun shouldExpandPlayerFromThumbnail(
     flingVelocityThresholdPx = flingVelocityThresholdPx,
 )
 
+/**
+ * Restores a persisted playback session against currently known/playable track IDs:
+ * - Filters out any deleted/missing IDs
+ * - Preserves the exact saved playing track identity (even across duplicate queue entries)
+ * - If the saved playing track itself was removed, smoothly anchors to the next remaining entry
+ *   or nearest preceding entry, resetting playback position cleanly when the active track changes.
+ */
+fun restoreValidSession(
+    session: SessionState?,
+    knownIds: Set<String>,
+): SessionState? {
+    if (session == null || session.queueIds.isEmpty() || knownIds.isEmpty()) return null
+    val rawIdx = session.index.coerceIn(0, session.queueIds.lastIndex)
+    val expectedId = session.currentTrackId ?: session.queueIds[rawIdx]
+
+    val valid = ArrayList<String>(session.queueIds.size)
+    var exactMatchedNewIdx = -1
+    var nextFollowingValidIdx = -1
+
+    session.queueIds.forEachIndexed { oldIdx, id ->
+        if (id in knownIds) {
+            val newIdx = valid.size
+            valid.add(id)
+            if (oldIdx == rawIdx && id == expectedId) {
+                exactMatchedNewIdx = newIdx
+            } else if (oldIdx > rawIdx && nextFollowingValidIdx < 0) {
+                nextFollowingValidIdx = newIdx
+            }
+        }
+    }
+    if (valid.isEmpty()) return null
+
+    val resolvedIdx = when {
+        exactMatchedNewIdx >= 0 -> exactMatchedNewIdx
+        nextFollowingValidIdx >= 0 -> nextFollowingValidIdx
+        else -> valid.lastIndex
+    }
+    val resolvedId = valid[resolvedIdx]
+    val preservedSameTrack = resolvedId == expectedId
+    return session.copy(
+        queueIds = valid,
+        index = resolvedIdx,
+        position = if (preservedSameTrack) session.position.coerceAtLeast(0.0) else 0.0,
+        currentTrackId = resolvedId,
+    )
+}
+
+@androidx.compose.runtime.Immutable
+data class LibraryDerivedState(
+    val visibleTracks: List<Track> = emptyList(),
+    val sortedSongs: List<Track> = emptyList(),
+    val albums: List<AlbumGroup> = emptyList(),
+    val artists: List<ArtistGroup> = emptyList(),
+    val folders: List<FolderGroup> = emptyList(),
+    val favorites: List<Track> = emptyList(),
+    val continueMix: List<Track> = emptyList(),
+    val recentMix: List<Track> = emptyList(),
+    val addedMix: List<Track> = emptyList(),
+    val mostMix: List<Track> = emptyList(),
+)
+
+fun computeLibraryDerived(
+    tracks: List<Track>,
+    settings: Settings,
+): LibraryDerivedState {
+    val visible = filterTracks(tracks, settings.minDuration, settings.hiddenFolders)
+    val sorted = sortTracks(visible, settings.sort, settings.sortDir)
+    val albums = groupAlbums(visible)
+    val artists = groupArtists(visible)
+    val hiddenSet = settings.hiddenFolders.toHashSet()
+    val folders = groupFolders(tracks).filter { it.folder !in hiddenSet }
+    val favorites = visible.filter { it.favorite }
+    val cont = continueTracks(visible)
+    val recent = recentTracks(visible)
+    val added = addedTracks(visible)
+    val most = mostTracks(visible)
+    return LibraryDerivedState(
+        visibleTracks = visible,
+        sortedSongs = sorted,
+        albums = albums,
+        artists = artists,
+        folders = folders,
+        favorites = favorites,
+        continueMix = cont,
+        recentMix = recent,
+        addedMix = added,
+        mostMix = most,
+    )
+}
+
+object M3uPlaylistCodec {
+    fun export(playlistName: String, tracks: List<Track>): String = buildString {
+        appendLine("#EXTM3U")
+        appendLine("#PLAYLIST:$playlistName")
+        for (t in tracks) {
+            val durSec = kotlin.math.round(t.duration).toInt().coerceAtLeast(-1)
+            appendLine("#EXTINF:$durSec,${t.artist} - ${t.title}")
+            appendLine(t.sourcePath?.takeIf { it.isNotBlank() } ?: t.title)
+        }
+    }
+
+    /**
+     * Parses .m3u/.m3u8 lines and matches entries back to library [Track] IDs by:
+     * 1) Exact sourcePath / filename match
+     * 2) "#EXTINF" artist - title match
+     */
+    fun parseTrackIds(rawText: String, libraryTracks: List<Track>): Pair<String?, List<String>> {
+        if (libraryTracks.isEmpty() || rawText.isBlank()) return null to emptyList()
+        val byPath = HashMap<String, String>(libraryTracks.size)
+        val byFileName = HashMap<String, String>(libraryTracks.size)
+        val byArtistTitle = HashMap<String, String>(libraryTracks.size)
+
+        for (t in libraryTracks) {
+            t.sourcePath?.let { p ->
+                byPath[p.trim()] = t.id
+                val fileName = p.substringAfterLast('/').substringAfterLast('\\').trim().lowercase()
+                if (fileName.isNotEmpty()) byFileName[fileName] = t.id
+            }
+            byArtistTitle["${t.artist.trim().lowercase()} - ${t.title.trim().lowercase()}"] = t.id
+        }
+
+        var playlistName: String? = null
+        var pendingExtInfTitle: String? = null
+        val matched = mutableListOf<String>()
+        val seen = HashSet<String>()
+
+        rawText.lineSequence().forEach { rawLine ->
+            val line = rawLine.trim().trimStart('\uFEFF')
+            if (line.isEmpty()) return@forEach
+            when {
+                line.startsWith("#PLAYLIST:", ignoreCase = true) -> {
+                    playlistName = line.substringAfter(':').trim().takeIf { it.isNotEmpty() }
+                }
+                line.startsWith("#EXTINF:", ignoreCase = true) -> {
+                    pendingExtInfTitle = line.substringAfter(',').trim().lowercase().takeIf { it.isNotEmpty() }
+                }
+                line.startsWith("#") -> Unit
+                else -> {
+                    val fileKey = line.substringAfterLast('/').substringAfterLast('\\').lowercase()
+                    val hit = byPath[line]
+                        ?: byFileName[fileKey]
+                        ?: pendingExtInfTitle?.let { byArtistTitle[it] }
+                    pendingExtInfTitle = null
+                    if (hit != null && seen.add(hit)) {
+                        matched.add(hit)
+                    }
+                }
+            }
+        }
+        return playlistName to matched
+    }
+}
+
 

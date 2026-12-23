@@ -186,6 +186,13 @@ jobs:
           echo "Running JVM unit tests..."
           ./gradlew --no-daemon :app:testDebugUnitTest
 
+      - name: Running Android Lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Running Android Lint (:app:lintRelease)..."
+          ./gradlew --no-daemon :app:lintRelease
+
       - name: Generating Android APK
         shell: bash
         run: |

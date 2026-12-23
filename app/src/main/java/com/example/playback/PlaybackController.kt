@@ -1,14 +1,17 @@
 package com.example.playback
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import com.example.data.MusicSyncEngine
+import com.example.data.SessionState
 import com.example.data.Track
 import com.example.data.VelourDatabase
+import com.example.data.VelourPreferences
+import com.example.ui.components.ArtworkCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,17 +19,19 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /**
- * Application-scoped singleton that owns AudioEngine, AudioEffectsEngine,
- * MusicSyncEngine, and VelourDatabase so background playback, EQ processing,
- * notifications, and MediaStore sync stay independent of Activity lifecycle.
+ * Application-scoped singleton owning AudioEngine, AudioEffectsEngine,
+ * MusicSyncEngine, VelourPreferences, and VelourDatabase so background playback,
+ * EQ DSP, notifications, and MediaStore sync survive configuration changes cleanly.
  */
 class PlaybackController private constructor(context: Context) {
     val appContext: Context = context.applicationContext
+    val prefs: VelourPreferences = VelourPreferences.get(appContext)
     val db: VelourDatabase = VelourDatabase(appContext)
-    val syncEngine: MusicSyncEngine = MusicSyncEngine(appContext, db)
-    val effectsEngine: AudioEffectsEngine = AudioEffectsEngine(db.loadEqualizerConfig())
+    val syncEngine: MusicSyncEngine = MusicSyncEngine(appContext, db, prefs)
+    val effectsEngine: AudioEffectsEngine = AudioEffectsEngine()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val stateLock = Any()
     private val _tracks = MutableStateFlow<List<Track>>(emptyList())
     val tracks: StateFlow<List<Track>> = _tracks.asStateFlow()
 
@@ -40,58 +45,94 @@ class PlaybackController private constructor(context: Context) {
     val eqCapabilities: StateFlow<EqCapabilities> = _eqCapabilities.asStateFlow()
 
     @Volatile
-    private var cachedArtPath: String? = null
-    @Volatile
-    private var cachedArtBitmap: Bitmap? = null
+    private var pendingSession: SessionState? = null
+    private var sessionSaveJob: Job? = null
+
+    init {
+        ioScope.launch {
+            val loadedEq = prefs.loadEqualizerConfig()
+            effectsEngine.applyConfig(loadedEq)
+            _eqConfig.value = effectsEngine.config
+            _eqCapabilities.value = effectsEngine.capabilities
+        }
+    }
 
     val engine: AudioEngine = AudioEngine(
         context = appContext,
         resolveAudioFile = { id -> resolvePlayableFile(id) },
         resolveTrack = { id -> trackMap[id] },
-        resolveArtBitmap = { path -> loadNotificationArt(path) },
-        onSessionSave = { session -> db.saveSession(session) },
+        onSessionSave = { session, immediate -> scheduleSessionSave(session, immediate) },
         onProgressSave = { id, pos ->
-            val current = trackMap[id]
-            if (current != null) {
-                val updated = current.copy(lastPosition = pos)
-                val nextMap = trackMap.toMutableMap()
-                nextMap[id] = updated
-                trackMap = nextMap
+            synchronized(stateLock) {
+                val current = trackMap[id]
+                if (current != null) {
+                    val updated = current.copy(lastPosition = pos)
+                    val nextMap = trackMap.toMutableMap()
+                    nextMap[id] = updated
+                    trackMap = nextMap
+                }
             }
             ioScope.launch { runCatching { db.patchPosition(id, pos) } }
         },
         onPlayed = { id ->
             val now = System.currentTimeMillis()
-            var nextCount = 0
-            val nextList = _tracks.value.map {
-                if (it.id == id) {
-                    nextCount = it.playCount + 1
-                    it.copy(playCount = nextCount, lastPlayed = now, lastPosition = 0.0)
-                } else it
+            var countToSave = 0
+            synchronized(stateLock) {
+                val nextList = _tracks.value.map {
+                    if (it.id == id) {
+                        countToSave = it.playCount + 1
+                        it.copy(playCount = countToSave, lastPlayed = now, lastPosition = 0.0)
+                    } else it
+                }
+                trackMap = nextList.associateBy { it.id }
+                _tracks.value = nextList
             }
-            trackMap = nextList.associateBy { it.id }
-            _tracks.value = nextList
-            val countToSave = nextCount
-            ioScope.launch { runCatching { db.patchPlayed(id, countToSave, now) } }
+            val finalCount = countToSave
+            ioScope.launch { runCatching { db.patchPlayed(id, finalCount, now) } }
         },
         onStateChangedForNotification = { hasTrack, isPlaying ->
-            // Keep UI capabilities updated whenever an audio session attaches
-            _eqCapabilities.value = effectsEngine.capabilities
-            if (effectsEngine.config != _eqConfig.value) {
-                _eqConfig.value = effectsEngine.config
-            }
+            syncEqSnapshots()
             VelourPlaybackService.sync(appContext, hasTrack, isPlaying)
         },
+        onAudioSessionAttached = { syncEqSnapshots() },
         effectsEngine = effectsEngine,
     )
+
+    private fun syncEqSnapshots() {
+        _eqCapabilities.value = effectsEngine.capabilities
+        if (effectsEngine.config != _eqConfig.value) {
+            _eqConfig.value = effectsEngine.config
+        }
+    }
+
+    private fun scheduleSessionSave(session: SessionState, immediate: Boolean) {
+        pendingSession = session
+        sessionSaveJob?.cancel()
+        sessionSaveJob = ioScope.launch {
+            if (!immediate) delay(250L)
+            val snapshot = pendingSession ?: return@launch
+            pendingSession = null
+            runCatching { db.saveSession(snapshot) }
+        }
+    }
+
+    fun flushPendingSession() {
+        val snapshot = pendingSession ?: return
+        pendingSession = null
+        sessionSaveJob?.cancel()
+        ioScope.launch { runCatching { db.saveSession(snapshot) } }
+    }
 
     private fun resolvePlayableFile(id: String): File {
         val privateFile = db.audioFileFor(id)
         if (privateFile.exists() && privateFile.length() > 0L) return privateFile
         val track = trackMap[id]
-        val sourceFile = track?.sourcePath?.let { File(it) }
-        if (sourceFile != null && sourceFile.exists() && sourceFile.length() > 0L) {
-            return sourceFile
+        val sourcePath = track?.sourcePath
+        if (!sourcePath.isNullOrBlank() && !sourcePath.startsWith("content://")) {
+            val sourceFile = File(sourcePath)
+            if (sourceFile.exists() && sourceFile.length() > 0L) {
+                return sourceFile
+            }
         }
         return privateFile
     }
@@ -101,12 +142,14 @@ class PlaybackController private constructor(context: Context) {
         _eqConfig.value = next
         effectsEngine.applyConfig(next)
         _eqCapabilities.value = effectsEngine.capabilities
-        ioScope.launch { db.saveEqualizerConfig(next) }
+        ioScope.launch { prefs.saveEqualizerConfig(next) }
     }
 
     fun setTracks(list: List<Track>) {
-        trackMap = list.associateBy { it.id }
-        _tracks.value = list
+        synchronized(stateLock) {
+            trackMap = list.associateBy { it.id }
+            _tracks.value = list
+        }
     }
 
     fun currentTrack(): Track? {
@@ -114,41 +157,8 @@ class PlaybackController private constructor(context: Context) {
         return trackMap[id]
     }
 
-    fun currentArtBitmap(): Bitmap? = loadNotificationArt(currentTrack()?.artPath)
-
-    private fun loadNotificationArt(path: String?): Bitmap? {
-        if (path.isNullOrBlank()) {
-            cachedArtPath = null
-            cachedArtBitmap = null
-            return null
-        }
-        if (path == cachedArtPath && cachedArtBitmap != null && !cachedArtBitmap!!.isRecycled) {
-            return cachedArtBitmap
-        }
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
-            val maxDim = 256
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= maxDim && bounds.outHeight / (sample * 2) >= maxDim) {
-                sample *= 2
-            }
-            val opts = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            val bmp = BitmapFactory.decodeFile(path, opts)
-            cachedArtPath = path
-            cachedArtBitmap = bmp
-            bmp
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
     fun invalidateArtCache() {
-        cachedArtPath = null
-        cachedArtBitmap = null
+        ArtworkCache.clear()
     }
 
     companion object {

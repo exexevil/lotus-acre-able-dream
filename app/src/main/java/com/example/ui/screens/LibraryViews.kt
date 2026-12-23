@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +59,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AlbumGroup
+import com.example.data.ArtistGroup
+import com.example.data.FolderGroup
 import com.example.data.HomeSection
 import com.example.data.MixKind
 import com.example.data.MusicSheet
@@ -65,17 +70,8 @@ import com.example.data.SortKey
 import com.example.data.SyncPhase
 import com.example.data.Track
 import com.example.data.ViewMode
-import com.example.data.addedTracks
-import com.example.data.continueTracks
-import com.example.data.filterTracks
 import com.example.data.formatClock
 import com.example.data.greeting
-import com.example.data.groupAlbums
-import com.example.data.groupArtists
-import com.example.data.groupFolders
-import com.example.data.mostTracks
-import com.example.data.recentTracks
-import com.example.data.searchLibrary
 import com.example.data.sortTracks
 import com.example.ui.LocalBottomOverlayPadding
 import com.example.ui.VelourUiState
@@ -93,63 +89,60 @@ import com.example.ui.theme.Velour
 @Composable
 fun LibraryScreenContent(
     state: VelourUiState,
-    progressSec: Double,
     vm: VelourViewModel,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
     onImportLyrics: () -> Unit,
+    onExportPlaylist: (String, String) -> Unit = { _, _ -> },
+    onImportPlaylist: () -> Unit = {},
     onRequestNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRequestMediaAudio: () -> Unit,
     onOpenAllFilesSettings: () -> Unit,
     onOpenAppSettings: () -> Unit,
 ) {
-    val visibleTracks = remember(state.tracks, state.settings.minDuration, state.settings.hiddenFolders) {
-        filterTracks(state.tracks, state.settings.minDuration, state.settings.hiddenFolders)
-    }
+    val derived = state.libraryDerived
+    val homeListState = rememberLazyListState()
+    val songsListState = rememberLazyListState()
+    val albumsListState = rememberLazyListState()
+    val artistsListState = rememberLazyListState()
+    val foldersListState = rememberLazyListState()
+    val playlistsListState = rememberLazyListState()
+    val favoritesListState = rememberLazyListState()
+    val searchListState = rememberLazyListState()
 
     when (val screen = state.screen) {
-        is Screen.Home -> HomeView(visibleTracks, state, vm, onPickFiles)
-        is Screen.Songs -> {
-            val sorted = remember(visibleTracks, state.settings.sort, state.settings.sortDir) {
-                sortTracks(visibleTracks, state.settings.sort, state.settings.sortDir)
-            }
-            TrackBrowser("Songs", sorted, showBack = false, state, vm, onPickFiles)
-        }
+        is Screen.Home -> HomeView(state, vm, homeListState, onPickFiles)
+        is Screen.Songs -> TrackBrowser("Songs", derived.sortedSongs, showBack = false, state, vm, onPickFiles, songsListState)
         is Screen.Mix -> {
-            val list = remember(visibleTracks, screen.mix) {
-                when (screen.mix) {
-                    MixKind.RECENT -> recentTracks(visibleTracks)
-                    MixKind.ADDED -> addedTracks(visibleTracks)
-                    MixKind.MOST -> mostTracks(visibleTracks)
-                    MixKind.CONTINUE -> continueTracks(visibleTracks)
-                }
+            val list = when (screen.mix) {
+                MixKind.RECENT -> derived.recentMix
+                MixKind.ADDED -> derived.addedMix
+                MixKind.MOST -> derived.mostMix
+                MixKind.CONTINUE -> derived.continueMix
             }
             TrackBrowser(screen.mix.title, list, showBack = true, state, vm, onPickFiles)
         }
-        is Screen.Favorites -> {
-            val favs = remember(visibleTracks) { visibleTracks.filter { it.favorite } }
-            TrackBrowser("Favorites", favs, showBack = true, state, vm, onPickFiles)
-        }
-        is Screen.Albums -> AlbumsView(visibleTracks, state, vm, onPickFiles)
+        is Screen.Favorites -> TrackBrowser("Favorites", derived.favorites, showBack = true, state, vm, onPickFiles, favoritesListState)
+        is Screen.Albums -> AlbumsView(derived.albums, state, vm, albumsListState, onPickFiles)
         is Screen.Album -> {
-            val list = remember(visibleTracks, screen.album, screen.artist) {
-                visibleTracks.filter { it.album == screen.album && it.artist == screen.artist }
+            val list = remember(derived.visibleTracks, screen.album, screen.artist) {
+                derived.visibleTracks.filter { it.album == screen.album && it.artist == screen.artist }
                     .sortedWith(compareBy<Track> { it.trackNo ?: 999 }.thenBy { it.title.lowercase() })
             }
             TrackBrowser(screen.album, list, showBack = true, state, vm, onPickFiles)
         }
-        is Screen.Artists -> ArtistsView(visibleTracks, state, vm, onPickFiles)
+        is Screen.Artists -> ArtistsView(derived.artists, state, vm, artistsListState, onPickFiles)
         is Screen.Artist -> {
-            val list = remember(visibleTracks, screen.artist) {
-                sortTracks(visibleTracks.filter { it.artist == screen.artist }, SortKey.ALBUM, state.settings.sortDir)
+            val list = remember(derived.visibleTracks, screen.artist, state.settings.sortDir) {
+                sortTracks(derived.visibleTracks.filter { it.artist == screen.artist }, SortKey.ALBUM, state.settings.sortDir)
             }
             TrackBrowser(screen.artist, list, showBack = true, state, vm, onPickFiles)
         }
-        is Screen.Folders -> FoldersView(state, vm, onPickFiles)
+        is Screen.Folders -> FoldersView(derived.folders, vm, foldersListState, onPickFiles)
         is Screen.Folder -> {
-            val list = remember(visibleTracks, screen.folder) {
-                visibleTracks.filter { it.folder == screen.folder }
+            val list = remember(derived.visibleTracks, screen.folder) {
+                derived.visibleTracks.filter { it.folder == screen.folder }
             }
             TrackBrowser(screen.folder, list, showBack = true, state, vm, onPickFiles)
         }
@@ -160,9 +153,9 @@ fun LibraryScreenContent(
             onOpenAllFilesSettings = onOpenAllFilesSettings,
             onRequestMediaAudio = onRequestMediaAudio,
         )
-        is Screen.Playlists -> PlaylistsView(state, vm, onPickFiles)
-        is Screen.PlaylistDetail -> PlaylistDetailView(screen.id, state, vm, onPickFiles)
-        is Screen.Search -> SearchView(visibleTracks, state, vm)
+        is Screen.Playlists -> PlaylistsView(state, vm, playlistsListState, onPickFiles, onImportPlaylist)
+        is Screen.PlaylistDetail -> PlaylistDetailView(screen.id, state, vm, onPickFiles, onExportPlaylist)
+        is Screen.Search -> SearchView(state, vm, searchListState)
         is Screen.Equalizer -> EqualizerScreen(
             config = state.eqConfig,
             capabilities = state.eqCapabilities,
@@ -170,7 +163,6 @@ fun LibraryScreenContent(
         )
         is Screen.Lyrics -> LyricsScreen(
             state = state,
-            progressSec = progressSec,
             lyrics = state.currentLyrics,
             loading = state.lyricsLoading,
             vm = vm,
@@ -195,21 +187,24 @@ fun LibraryScreenContent(
 
 @Composable
 private fun HomeView(
-    tracks: List<Track>,
     state: VelourUiState,
     vm: VelourViewModel,
+    listState: LazyListState,
     onPickFiles: () -> Unit,
 ) {
     val t = Velour.tokens
-    val albums = remember(tracks) { groupAlbums(tracks).take(12) }
-    val artists = remember(tracks) { groupArtists(tracks).take(12) }
-    val cont = remember(tracks) { continueTracks(tracks) }
-    val recent = remember(tracks) { recentTracks(tracks).take(8) }
-    val added = remember(tracks) { addedTracks(tracks).take(8) }
-    val most = remember(tracks) { mostTracks(tracks).filter { it.playCount > 0 }.take(8) }
-    val favorites = remember(tracks) { tracks.filter { it.favorite }.take(8) }
+    val derived = state.libraryDerived
+    val tracks = derived.visibleTracks
+    val albums = remember(derived.albums) { derived.albums.take(12) }
+    val artists = remember(derived.artists) { derived.artists.take(12) }
+    val cont = derived.continueMix
+    val recent = remember(derived.recentMix) { derived.recentMix.take(8) }
+    val added = remember(derived.addedMix) { derived.addedMix.take(8) }
+    val most = remember(derived.mostMix) { derived.mostMix.filter { it.playCount > 0 }.take(8) }
+    val favorites = remember(derived.favorites) { derived.favorites.take(8) }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = t.pagePaddingX,
@@ -425,6 +420,7 @@ private fun HomeView(
                                     path = first.artPath,
                                     title = first.title,
                                     revision = state.artRevision,
+                                    targetSizePx = 192,
                                     modifier = Modifier.size(64.dp),
                                 )
                                 Spacer(Modifier.width(12.dp))
@@ -537,7 +533,7 @@ private fun HomeView(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 state.playlists.forEach { p ->
-                                    val firstTrack = state.tracks.firstOrNull { it.id == p.trackIds.firstOrNull() }
+                                    val firstTrack = p.trackIds.firstOrNull()?.let { state.trackById[it] }
                                     CollectionCard(
                                         title = p.name,
                                         subtitle = "${p.trackIds.size} songs",
@@ -611,12 +607,14 @@ private fun TrackBrowser(
     state: VelourUiState,
     vm: VelourViewModel,
     onPickFiles: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val t = Velour.tokens
     val ids = remember(tracks) { tracks.map { it.id } }
     val cols = state.settings.gridColumns
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current),
     ) {
@@ -666,7 +664,11 @@ private fun TrackBrowser(
             }
         } else if (state.settings.viewMode == ViewMode.CARD) {
             val chunked = tracks.chunked(cols)
-            items(chunked) { row ->
+            items(
+                items = chunked,
+                key = { row -> row.joinToString("|") { it.id } },
+                contentType = { "card_row" },
+            ) { row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -690,7 +692,11 @@ private fun TrackBrowser(
                 }
             }
         } else {
-            items(tracks, key = { it.id }) { track ->
+            items(
+                items = tracks,
+                key = { it.id },
+                contentType = { "track_row" },
+            ) { track ->
                 Box(modifier = Modifier.padding(horizontal = t.pagePaddingX)) {
                     TrackRow(
                         track = track,
@@ -730,26 +736,34 @@ private fun ModePill(label: String, active: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun AlbumsView(
-    tracks: List<Track>,
+    albums: List<AlbumGroup>,
     state: VelourUiState,
     vm: VelourViewModel,
+    listState: LazyListState,
     onPickFiles: () -> Unit,
 ) {
     val t = Velour.tokens
-    val albums = remember(tracks) { groupAlbums(tracks) }
     val cols = state.settings.gridColumns
     val rows = remember(albums, cols) { albums.chunked(cols) }
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current)) {
-        item {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current),
+    ) {
+        item(key = "header") {
             LibraryHeader("Albums", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
                 vm.open(Screen.SettingsHome)
             }
         }
         if (albums.isEmpty()) {
-            item { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No albums yet.") } }
+            item(key = "empty") { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No albums yet.") } }
         } else {
-            items(rows) { row ->
+            items(
+                items = rows,
+                key = { row -> row.joinToString("|") { "${it.album}\u0000${it.artist}" } },
+                contentType = { "album_row" },
+            ) { row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -767,6 +781,7 @@ private fun AlbumsView(
                                 path = album.tracks.firstOrNull()?.artPath,
                                 title = album.album,
                                 revision = state.artRevision,
+                                targetSizePx = 384,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(1f),
@@ -785,24 +800,32 @@ private fun AlbumsView(
 
 @Composable
 private fun ArtistsView(
-    tracks: List<Track>,
+    artists: List<ArtistGroup>,
     state: VelourUiState,
     vm: VelourViewModel,
+    listState: LazyListState,
     onPickFiles: () -> Unit,
 ) {
     val t = Velour.tokens
-    val artists = remember(tracks) { groupArtists(tracks) }
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current)) {
-        item {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current),
+    ) {
+        item(key = "header") {
             LibraryHeader("Artists", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
                 vm.open(Screen.SettingsHome)
             }
         }
         if (artists.isEmpty()) {
-            item { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No artists yet.") } }
+            item(key = "empty") { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No artists yet.") } }
         } else {
-            items(artists, key = { it.artist }) { item ->
+            items(
+                items = artists,
+                key = { it.artist },
+                contentType = { "artist_row" },
+            ) { item ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -815,6 +838,7 @@ private fun ArtistsView(
                         path = item.tracks.firstOrNull()?.artPath,
                         title = item.artist,
                         revision = state.artRevision,
+                        targetSizePx = 192,
                         modifier = Modifier.size(48.dp),
                     )
                     Spacer(Modifier.width(12.dp))
@@ -830,22 +854,24 @@ private fun ArtistsView(
 
 @Composable
 private fun FoldersView(
-    state: VelourUiState,
+    folders: List<FolderGroup>,
     vm: VelourViewModel,
+    listState: LazyListState,
     onPickFiles: () -> Unit,
 ) {
     val t = Velour.tokens
-    val folders = remember(state.tracks, state.settings.hiddenFolders) {
-        groupFolders(state.tracks).filter { it.folder !in state.settings.hiddenFolders }
-    }
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current)) {
-        item {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current),
+    ) {
+        item(key = "header") {
             LibraryHeader("Folders", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
                 vm.open(Screen.SettingsHome)
             }
         }
-        item {
+        item(key = "browse_storage") {
             Box(modifier = Modifier.padding(horizontal = t.pagePaddingX, vertical = 6.dp)) {
                 OutlinedButton(
                     onClick = { vm.open(Screen.FileBrowser(null)) },
@@ -857,9 +883,13 @@ private fun FoldersView(
             }
         }
         if (folders.isEmpty()) {
-            item { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No library folders yet.") } }
+            item(key = "empty") { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("No library folders yet.") } }
         } else {
-            items(folders, key = { it.folder }) { folder ->
+            items(
+                items = folders,
+                key = { it.folder },
+                contentType = { "folder_row" },
+            ) { folder ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -881,32 +911,56 @@ private fun FoldersView(
 private fun PlaylistsView(
     state: VelourUiState,
     vm: VelourViewModel,
+    listState: LazyListState,
     onPickFiles: () -> Unit,
+    onImportPlaylist: () -> Unit,
 ) {
     val t = Velour.tokens
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current)) {
-        item {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current),
+    ) {
+        item(key = "header") {
             LibraryHeader("Playlists", showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
                 vm.open(Screen.SettingsHome)
             }
         }
-        item {
-            TextButton(
-                onClick = { vm.setSheet(MusicSheet.NewPlaylist(emptyList())) },
-                modifier = Modifier.padding(horizontal = t.pagePaddingX - 8.dp),
+        item(key = "actions") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = t.pagePaddingX - 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("New playlist", color = t.accent)
+                TextButton(
+                    onClick = { vm.setSheet(MusicSheet.NewPlaylist(emptyList())) },
+                    modifier = Modifier.testTag("playlists_new_button"),
+                ) {
+                    Text("New playlist", color = t.accent)
+                }
+                TextButton(
+                    onClick = onImportPlaylist,
+                    modifier = Modifier.testTag("playlists_import_m3u_button"),
+                ) {
+                    Text(stringResource(R.string.import_m3u), color = t.muted)
+                }
             }
         }
         if (state.playlists.isEmpty()) {
-            item {
+            item(key = "empty") {
                 Box(Modifier.padding(horizontal = t.pagePaddingX)) {
-                    EmptyLine("Create one from the queue, or start empty.")
+                    EmptyLine("Create one from the queue, or import an M3U8 playlist.")
                 }
             }
         } else {
-            items(state.playlists, key = { it.id }) { p ->
-                val first = state.tracks.firstOrNull { it.id == p.trackIds.firstOrNull() }
+            items(
+                items = state.playlists,
+                key = { it.id },
+                contentType = { "playlist_row" },
+            ) { p ->
+                val first = p.trackIds.firstOrNull()?.let { state.trackById[it] }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -919,6 +973,7 @@ private fun PlaylistsView(
                         path = first?.artPath,
                         title = p.name,
                         revision = state.artRevision,
+                        targetSizePx = 192,
                         modifier = Modifier.size(48.dp),
                     )
                     Spacer(Modifier.width(12.dp))
@@ -938,6 +993,7 @@ private fun PlaylistDetailView(
     state: VelourUiState,
     vm: VelourViewModel,
     onPickFiles: () -> Unit,
+    onExportPlaylist: (String, String) -> Unit,
 ) {
     val t = Velour.tokens
     val playlist = state.playlists.firstOrNull { it.id == id }
@@ -951,17 +1007,17 @@ private fun PlaylistDetailView(
     }
 
     var nameInput by remember(playlist.id, playlist.name) { mutableStateOf(playlist.name) }
-    val rows = remember(playlist.trackIds, state.tracks) {
-        playlist.trackIds.mapNotNull { tid -> state.tracks.firstOrNull { it.id == tid } }
+    val rows = remember(playlist.trackIds, state.trackById) {
+        playlist.trackIds.mapNotNull { tid -> state.trackById[tid] }
     }
 
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomOverlayPadding.current)) {
-        item {
+        item(key = "header") {
             LibraryHeader(playlist.name, showBack = true, vm::back, onPickFiles, { vm.setSheet(MusicSheet.Sort) }) {
                 vm.open(Screen.SettingsHome)
             }
         }
-        item {
+        item(key = "meta") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -995,7 +1051,9 @@ private fun PlaylistDetailView(
             }
             Spacer(Modifier.height(6.dp))
             Row(
-                modifier = Modifier.padding(horizontal = t.pagePaddingX - 8.dp),
+                modifier = Modifier
+                    .padding(horizontal = t.pagePaddingX - 8.dp)
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TextButton(
@@ -1003,6 +1061,13 @@ private fun PlaylistDetailView(
                     onClick = { vm.playIds(rows.map { it.id }, rows.first().id) },
                 ) {
                     Text("Play", color = if (rows.isNotEmpty()) t.accent else t.faint)
+                }
+                TextButton(
+                    enabled = rows.isNotEmpty(),
+                    onClick = { onExportPlaylist(playlist.id, playlist.name) },
+                    modifier = Modifier.testTag("playlist_export_m3u_button"),
+                ) {
+                    Text(stringResource(R.string.export_m3u), color = if (rows.isNotEmpty()) t.muted else t.faint)
                 }
                 TextButton(
                     onClick = {
@@ -1020,9 +1085,13 @@ private fun PlaylistDetailView(
             }
         }
         if (rows.isEmpty()) {
-            item { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("This playlist is empty.") } }
+            item(key = "empty") { Box(Modifier.padding(horizontal = t.pagePaddingX)) { EmptyLine("This playlist is empty.") } }
         } else {
-            itemsIndexed(rows, key = { idx, tr -> "${tr.id}-$idx" }) { index, track ->
+            itemsIndexed(
+                items = rows,
+                key = { idx, tr -> "${tr.id}-$idx" },
+                contentType = { _, _ -> "playlist_track_row" },
+            ) { index, track ->
                 Box(Modifier.padding(horizontal = t.pagePaddingX)) {
                     TrackRow(
                         track = track,
@@ -1046,16 +1115,15 @@ private fun PlaylistDetailView(
 
 @Composable
 private fun SearchView(
-    tracks: List<Track>,
     state: VelourUiState,
     vm: VelourViewModel,
+    listState: LazyListState,
 ) {
     val t = Velour.tokens
-    val results = remember(state.query, tracks, state.playlists) {
-        searchLibrary(state.query, tracks, state.playlists)
-    }
+    val results = state.searchResults
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = t.pagePaddingX,

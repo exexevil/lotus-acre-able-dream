@@ -128,9 +128,28 @@ fun paintCoverToFile(id: String, title: String, outFile: File, size: Int = 480) 
     bmp.recycle()
 }
 
+fun computeInSampleSize(srcWidth: Int, srcHeight: Int, reqWidth: Int, reqHeight: Int): Int {
+    var sample = 1
+    if (srcHeight > reqHeight || srcWidth > reqWidth) {
+        val halfH = srcHeight / 2
+        val halfW = srcWidth / 2
+        while ((halfH / sample) >= reqHeight && (halfW / sample) >= reqWidth) {
+            sample *= 2
+        }
+    }
+    return sample.coerceAtLeast(1)
+}
+
 fun downscaleBytesToFile(bytes: ByteArray, outFile: File, maxDim: Int = 480): Boolean {
     return try {
-        val original = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxDim, maxDim)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val original = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return false
         val scale = min(1f, maxDim.toFloat() / max(original.width, original.height).toFloat())
         val w = max(1, (original.width * scale).roundToInt())
         val h = max(1, (original.height * scale).roundToInt())
@@ -152,13 +171,41 @@ fun downscaleBytesToFile(bytes: ByteArray, outFile: File, maxDim: Int = 480): Bo
     }
 }
 
+fun downscaleBitmapToFile(bitmap: Bitmap, outFile: File, maxDim: Int = 480): Boolean {
+    return try {
+        val scale = min(1f, maxDim.toFloat() / max(bitmap.width, bitmap.height).toFloat())
+        val w = max(1, (bitmap.width * scale).roundToInt())
+        val h = max(1, (bitmap.height * scale).roundToInt())
+        val scaled = if (w != bitmap.width || h != bitmap.height) {
+            Bitmap.createScaledBitmap(bitmap, w, h, true)
+        } else {
+            bitmap
+        }
+        outFile.parentFile?.mkdirs()
+        FileOutputStream(outFile).use { stream ->
+            scaled.compress(Bitmap.CompressFormat.JPEG, 80, stream)
+        }
+        if (scaled !== bitmap) scaled.recycle()
+        true
+    } catch (_: Throwable) {
+        false
+    }
+}
+
 fun sampleAmbientColors(path: String?): Pair<Color, Color> {
     val defaultPair = Color(0xFFE0A15C) to Color(0xFF3A2A1C)
     if (path.isNullOrBlank()) return defaultPair
     val file = File(path)
     if (!file.exists()) return defaultPair
     return try {
-        val decoded = BitmapFactory.decodeFile(path) ?: return defaultPair
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return defaultPair
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, 32, 32)
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val decoded = BitmapFactory.decodeFile(path, opts) ?: return defaultPair
         val tiny = Bitmap.createScaledBitmap(decoded, 8, 8, true)
         if (tiny !== decoded) decoded.recycle()
 

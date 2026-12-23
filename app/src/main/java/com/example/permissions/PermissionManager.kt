@@ -46,9 +46,16 @@ object PermissionManager {
         return channelEnabled
     }
 
+    private fun isExternalStorageManagerSafe(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
+        } else {
+            false
+        }
+
     fun hasAllFilesAccess(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
+            isExternalStorageManagerSafe()
         } else {
             val readOk = ContextCompat.checkSelfPermission(
                 context,
@@ -65,7 +72,7 @@ object PermissionManager {
     }
 
     fun hasMediaAudioAccess(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
+        if (isExternalStorageManagerSafe()) {
             return true
         }
         return ContextCompat.checkSelfPermission(

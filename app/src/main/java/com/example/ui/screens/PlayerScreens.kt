@@ -95,6 +95,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.ArtworkSize
 import com.example.data.MiniStyle
@@ -172,7 +173,6 @@ private fun rememberSmoothProgress(
 @Composable
 fun MiniPlayer(
     state: VelourUiState,
-    progressSec: Double,
     expandState: PlayerExpansionState,
     expandTravelPx: Float,
     vm: VelourViewModel,
@@ -189,15 +189,6 @@ fun MiniPlayer(
     val effects = !s.disableEffects && !s.reduceMotion
     val showNext = s.miniStyle != MiniStyle.MINIMAL && s.miniNext
     val showProgress = s.miniStyle != MiniStyle.MINIMAL && s.miniProgress
-    val smoothSec = rememberSmoothProgress(
-        trackId = track.id,
-        reportedSec = progressSec,
-        durationSec = track.duration,
-        isPlaying = pb.playing,
-        speed = pb.speed,
-        active = !state.playerOpen && !s.reduceMotion,
-    )
-    val pct = if (track.duration > 0.0) (smoothSec / track.duration).coerceIn(0.0, 1.0).toFloat() else 0f
 
     // Independent mini-player geometry & glass surface (completely decoupled from VelourDock)
     val corner = s.miniCornerRadius.coerceIn(12, 32).dp
@@ -481,6 +472,7 @@ fun MiniPlayer(
                     path = track.artPath,
                     title = track.title,
                     revision = state.artRevision,
+                    targetSizePx = 192,
                     shape = RoundedCornerShape((corner * 0.62f).coerceAtLeast(8.dp)),
                     modifier = Modifier
                         .size(if (s.miniCompact) 38.dp else 44.dp)
@@ -526,28 +518,58 @@ fun MiniPlayer(
                 }
             }
             if (showProgress) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.5.dp)
-                        .background(t.fg.copy(alpha = 0.14f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(pct)
-                            .height(2.5.dp)
-                            .background(t.accent),
-                    )
-                }
+                MiniPlayerProgressBar(
+                    track = track,
+                    isPlaying = pb.playing,
+                    speed = pb.speed,
+                    playerOpen = state.playerOpen,
+                    reduceMotion = s.reduceMotion,
+                    vm = vm,
+                )
             }
         }
     }
 }
 
 @Composable
+private fun MiniPlayerProgressBar(
+    track: Track,
+    isPlaying: Boolean,
+    speed: Float,
+    playerOpen: Boolean,
+    reduceMotion: Boolean,
+    vm: VelourViewModel,
+) {
+    val t = Velour.tokens
+    val progressSec by vm.progressSec.collectAsStateWithLifecycle()
+    val smoothSec = rememberSmoothProgress(
+        trackId = track.id,
+        reportedSec = progressSec,
+        durationSec = track.duration,
+        isPlaying = isPlaying,
+        speed = speed,
+        active = !playerOpen && !reduceMotion,
+    )
+    val pct = if (track.duration > 0.0) (smoothSec / track.duration).coerceIn(0.0, 1.0).toFloat() else 0f
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.5.dp)
+            .background(t.fg.copy(alpha = 0.14f)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(pct)
+                .height(2.5.dp)
+                .background(t.accent),
+        )
+    }
+}
+
+@Composable
 fun PlayerOverlay(
     state: VelourUiState,
-    progressSec: Double,
     expandState: PlayerExpansionState,
     playerHeightPx: Float,
     vm: VelourViewModel,
@@ -947,6 +969,7 @@ fun PlayerOverlay(
                             path = shownTrack.artPath,
                             title = shownTrack.title,
                             revision = state.artRevision,
+                            targetSizePx = if (s.playerStyle == PlayerStyle.COMPACT) 384 else 768,
                             shape = shape,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -1000,7 +1023,7 @@ fun PlayerOverlay(
                         ) {
                             PlayerMeta(track, s.showFavorite, vm)
                             Spacer(Modifier.height(20.dp))
-                            PlayerControls(track, state, progressSec, vm)
+                            PlayerControls(track, state, vm)
                         }
                     }
                 }
@@ -1028,7 +1051,7 @@ fun PlayerOverlay(
                             }
                         }
                         Spacer(Modifier.height(24.dp))
-                        PlayerControls(track, state, progressSec, vm)
+                        PlayerControls(track, state, vm)
                     }
                 }
 
@@ -1054,7 +1077,7 @@ fun PlayerOverlay(
                             PlayerMeta(track, s.showFavorite, vm)
                         }
                         Spacer(Modifier.height(22.dp))
-                        PlayerControls(track, state, progressSec, vm)
+                        PlayerControls(track, state, vm)
                     }
                 }
             }
@@ -1141,12 +1164,12 @@ private fun PlayerMeta(track: Track, showFavorite: Boolean, vm: VelourViewModel)
 private fun PlayerControls(
     track: Track,
     state: VelourUiState,
-    progressSec: Double,
     vm: VelourViewModel,
 ) {
     val t = Velour.tokens
     val s = state.settings
     val pb = state.playback
+    val progressSec by vm.progressSec.collectAsStateWithLifecycle()
     var dragValue by remember(track.id) { mutableStateOf<Float?>(null) }
     val duration = track.duration.toFloat().coerceAtLeast(0.01f)
     val smoothSec = rememberSmoothProgress(

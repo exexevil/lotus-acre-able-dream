@@ -12,9 +12,11 @@ import androidx.activity.viewModels
 import com.example.permissions.PermissionManager
 import com.example.ui.VelourApp
 import com.example.ui.VelourViewModel
+import com.example.ui.components.ArtworkCache
 
 class MainActivity : ComponentActivity() {
     private val vm: VelourViewModel by viewModels()
+    private var pendingExportPlaylistId: String? = null
 
     private val filePicker = registerForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -48,6 +50,24 @@ class MainActivity : ComponentActivity() {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             vm.importLyricsForCurrentTrack(uri)
+        }
+    }
+
+    private val exportPlaylistLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+    ) { uri ->
+        val playlistId = pendingExportPlaylistId
+        pendingExportPlaylistId = null
+        if (uri != null && playlistId != null) {
+            vm.exportPlaylistM3u(playlistId, uri)
+        }
+    }
+
+    private val importPlaylistLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            vm.importPlaylistM3u(uri)
         }
     }
 
@@ -88,6 +108,16 @@ class MainActivity : ComponentActivity() {
                 onPickFiles = { filePicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
                 onImportLyrics = { lyricsPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
+                onExportPlaylist = { id, name ->
+                    pendingExportPlaylistId = id
+                    val clean = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "playlist" }
+                    exportPlaylistLauncher.launch("$clean.m3u8")
+                },
+                onImportPlaylist = {
+                    importPlaylistLauncher.launch(
+                        arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "text/plain", "*/*")
+                    )
+                },
                 onRequestNotifications = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -130,5 +160,15 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             vm.onAppBackgrounded()
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        ArtworkCache.trimMemory(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        ArtworkCache.clear()
     }
 }

@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import android.graphics.BitmapFactory
-import android.util.LruCache
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -49,10 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,27 +61,6 @@ import com.example.data.Track
 import com.example.data.formatClock
 import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.Velour
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
-
-object ArtworkCache {
-    private val cache = object : LruCache<String, ImageBitmap>(40) {}
-
-    fun get(path: String?): ImageBitmap? = if (path != null) cache.get(path) else null
-
-    fun put(path: String, bmp: ImageBitmap) {
-        cache.put(path, bmp)
-    }
-
-    fun evict(path: String?) {
-        if (path != null) cache.remove(path)
-    }
-
-    fun clear() {
-        cache.evictAll()
-    }
-}
 
 @Composable
 fun ArtImage(
@@ -93,29 +69,25 @@ fun ArtImage(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(Velour.tokens.artRadius),
     revision: Int = 0,
+    targetSizePx: Int = 256,
 ) {
     val t = Velour.tokens
-    var bitmap by remember(path, revision) { mutableStateOf(ArtworkCache.get(path)) }
+    val context = LocalContext.current
+    var bitmap by remember(path, targetSizePx, revision) {
+        mutableStateOf(ArtworkCache.get(path, targetSizePx, revision))
+    }
 
-    LaunchedEffect(path, revision) {
+    LaunchedEffect(path, targetSizePx, revision) {
         if (path.isNullOrBlank()) {
             bitmap = null
             return@LaunchedEffect
         }
-        val cached = ArtworkCache.get(path)
+        val cached = ArtworkCache.get(path, targetSizePx, revision)
         if (cached != null) {
             bitmap = cached
             return@LaunchedEffect
         }
-        val loaded = withContext(Dispatchers.IO) {
-            val file = File(path)
-            if (!file.exists()) null
-            else runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
-        }
-        if (loaded != null) {
-            ArtworkCache.put(path, loaded)
-        }
-        bitmap = loaded
+        bitmap = ArtworkCache.load(context, path, targetSizePx, revision)
     }
 
     Box(
@@ -338,6 +310,7 @@ fun TrackRow(
             path = track.artPath,
             title = track.title,
             revision = artRevision,
+            targetSizePx = 192,
             modifier = Modifier.size(t.thumbSize),
         )
         Spacer(Modifier.width(12.dp))
@@ -446,6 +419,7 @@ fun SongCard(
             path = track.artPath,
             title = track.title,
             revision = artRevision,
+            targetSizePx = 384,
             shape = RoundedCornerShape(0.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -489,6 +463,7 @@ fun CollectionCard(
             path = artPath,
             title = title,
             revision = artRevision,
+            targetSizePx = 384,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),

@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Size
 import androidx.compose.runtime.Immutable
 import com.example.permissions.PermissionManager
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
 
 enum class SyncPhase { IDLE, SCANNING, DONE, ERROR, NO_PERMISSION }
 
@@ -50,14 +52,16 @@ data class SyncResult(
  * Automatic MediaStore + custom folder music synchronization engine.
  * Features:
  * - Incremental sync using MediaStore.getGeneration() on API 30+, with dateModified/size fallback
- * - Stable track identity matching by mediaId -> sourcePath -> legacy file hash -> rename signature
+ * - Scoped storage safe MediaStore queries & API 29+ ContentResolver.loadThumbnail extraction
+ * - O(1) bucketed rename detection without full O(N^2) scans
  * - Preserves favorites, playlists, play counts, last played, last position, and lyrics links
  * - Marks disappeared files as missing instead of deleting user data or original files
  * - Debounced ContentObserver for live device media change detection
  */
 class MusicSyncEngine(
-    private val context: Context,
+    context: Context,
     private val db: VelourDatabase,
+    private val prefs: VelourPreferences = VelourPreferences.get(context),
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -65,20 +69,25 @@ class MusicSyncEngine(
     private var debounceJob: Job? = null
     private var observer: ContentObserver? = null
 
-    private val _status = MutableStateFlow(
-        db.loadLastSyncMeta().let { meta ->
-            SyncStatus(
-                phase = SyncPhase.IDLE,
-                message = if (meta.lastSyncAt > 0L) "Up to date" else "Not synced yet",
-                totalDiscovered = meta.total,
-                added = meta.added,
-                updated = meta.updated,
-                missing = meta.missing,
-                lastSyncAt = meta.lastSyncAt,
-            )
-        }
-    )
+    private val _status = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
+
+    init {
+        scope.launch {
+            val meta = prefs.loadLastSyncMeta()
+            if (_status.value.phase == SyncPhase.IDLE) {
+                _status.value = SyncStatus(
+                    phase = SyncPhase.IDLE,
+                    message = if (meta.lastSyncAt > 0L) "Up to date" else "Not synced yet",
+                    totalDiscovered = meta.total,
+                    added = meta.added,
+                    updated = meta.updated,
+                    missing = meta.missing,
+                    lastSyncAt = meta.lastSyncAt,
+                )
+            }
+        }
+    }
 
     fun registerObserver(onChangeTriggered: () -> Unit) {
         if (observer != null) return
@@ -129,7 +138,7 @@ class MusicSyncEngine(
 
         _status.value = _status.value.copy(phase = SyncPhase.SCANNING, message = "Checking device music…")
 
-        val lastMeta = db.loadLastSyncMeta()
+        val lastMeta = prefs.loadLastSyncMeta()
         val currentGen = currentMediaGeneration()
         if (!forceFull &&
             currentGen >= 0L &&
@@ -147,7 +156,7 @@ class MusicSyncEngine(
                 missing = existingTracks.count { it.isMissing },
                 lastSyncAt = now,
             )
-            db.saveLastSyncMeta(lastMeta.copy(lastSyncAt = now))
+            prefs.saveLastSyncMeta(lastMeta.copy(lastSyncAt = now))
             return@withContext SyncResult(
                 tracks = existingTracks,
                 added = 0,
@@ -159,10 +168,10 @@ class MusicSyncEngine(
         }
 
         val discovered = mutableListOf<DiscoveredAudio>()
-        val seenPaths = mutableSetOf<String>()
+        val seenKeys = mutableSetOf<String>()
 
-        // 1. MediaStore discovery (fast, indexed, zero disk copies)
-        discovered += queryMediaStore(selectedFolders, seenPaths)
+        // 1. MediaStore discovery (fast, indexed, scoped-storage safe)
+        discovered += queryMediaStore(selectedFolders, seenKeys)
 
         // 2. Fallback / supplemental File scan for custom selected folders when All Files Access granted
         if (selectedFolders.isNotEmpty() && PermissionManager.hasAllFilesAccess(appContext)) {
@@ -170,8 +179,7 @@ class MusicSyncEngine(
                 val files = FileRepository.scanAudioFiles(folderPath, maxDepth = 5)
                 for (f in files) {
                     val canonical = f.absolutePath
-                    if (canonical !in seenPaths) {
-                        seenPaths.add(canonical)
+                    if (seenKeys.add(canonical)) {
                         val (nameArtist, nameTitle) = titleFromFileName(f.name)
                         discovered.add(
                             DiscoveredAudio(
@@ -196,8 +204,9 @@ class MusicSyncEngine(
         }
 
         val existingById = existingTracks.associateBy { it.id }.toMutableMap()
-        val existingByMediaId = existingTracks.mapNotNull { t -> t.mediaId?.let { it to t } }.toMap().toMutableMap()
-        val existingByPath = existingTracks.mapNotNull { t -> t.sourcePath?.let { it to t } }.toMap().toMutableMap()
+        val existingByMediaId = existingTracks.mapNotNull { t -> t.mediaId?.let { it to t } }.toMap()
+        val existingByPath = existingTracks.mapNotNull { t -> t.sourcePath?.let { it to t } }.toMap()
+        val existingBySize = existingTracks.filter { it.sizeBytes > 0L }.groupBy { it.sizeBytes }
         val matchedIds = mutableSetOf<String>()
         val toPersist = mutableListOf<Track>()
 
@@ -219,13 +228,12 @@ class MusicSyncEngine(
             val existing = item.mediaId?.let { existingByMediaId[it] }
                 ?: existingByPath[item.sourcePath]
                 ?: existingById["file-${item.sizeBytes}-${item.displayName.hashCode().toUInt()}"]
-                ?: findRenameCandidate(existingTracks, item, matchedIds)
+                ?: findRenameCandidate(existingBySize[item.sizeBytes], item, matchedIds)
 
             val trackId = existing?.id ?: (item.mediaId?.let { "ms-$it" }
                 ?: "file-${item.sizeBytes}-${item.sourcePath.hashCode().toUInt()}")
 
-            if (trackId in matchedIds) return@forEachIndexed
-            matchedIds.add(trackId)
+            if (!matchedIds.add(trackId)) return@forEachIndexed
 
             val modifiedChanged = existing == null ||
                 existing.dateModified != item.dateModifiedSec ||
@@ -234,14 +242,17 @@ class MusicSyncEngine(
                 existing.isMissing
 
             val artFile = db.artFileFor(trackId)
-            val artPath = if (existing?.artPath != null && File(existing.artPath).exists() && !modifiedChanged) {
-                existing.artPath
-            } else if (modifiedChanged) {
-                // Only extract embedded art/cover when track is new or actually modified
-                val extracted = extractCoverIfNeeded(item, artFile, artSize)
-                if (extracted) artFile.absolutePath else (existing?.artPath ?: artFile.absolutePath)
-            } else {
-                existing?.artPath
+            val artPath = when {
+                existing?.artPath != null && File(existing.artPath).exists() && !modifiedChanged -> existing.artPath
+                modifiedChanged -> {
+                    val extracted = extractCoverIfNeeded(item, artFile, artSize)
+                    when {
+                        extracted -> artFile.absolutePath
+                        existing?.artPath != null && File(existing.artPath).exists() -> existing.artPath
+                        else -> null
+                    }
+                }
+                else -> existing?.artPath?.takeIf { File(it).exists() }
             }
 
             val merged = Track(
@@ -273,7 +284,13 @@ class MusicSyncEngine(
                 added += 1
                 toPersist.add(merged)
                 existingById[trackId] = merged
-            } else if (modifiedChanged || merged.title != existing.title || merged.artist != existing.artist || merged.album != existing.album) {
+            } else if (
+                modifiedChanged ||
+                merged.title != existing.title ||
+                merged.artist != existing.artist ||
+                merged.album != existing.album ||
+                merged.artPath != existing.artPath
+            ) {
                 updated += 1
                 toPersist.add(merged)
                 existingById[trackId] = merged
@@ -285,7 +302,9 @@ class MusicSyncEngine(
         for (existing in existingTracks) {
             if (existing.id in matchedIds) continue
             val hasPrivateAudio = db.audioFileFor(existing.id).exists()
-            val hasSourceFile = existing.sourcePath?.let { File(it).exists() } == true
+            val hasSourceFile = existing.sourcePath?.let { p ->
+                !p.startsWith("content://") && File(p).exists()
+            } == true
             val nowMissing = !hasPrivateAudio && !hasSourceFile
             if (nowMissing) {
                 missingCount += 1
@@ -324,7 +343,7 @@ class MusicSyncEngine(
             missing = missingCount,
             total = discovered.size,
         )
-        db.saveLastSyncMeta(meta)
+        prefs.saveLastSyncMeta(meta)
         _status.value = SyncStatus(
             phase = SyncPhase.DONE,
             message = summary,
@@ -356,7 +375,7 @@ class MusicSyncEngine(
 
     private fun queryMediaStore(
         selectedFolders: List<String>,
-        seenPaths: MutableSet<String>,
+        seenKeys: MutableSet<String>,
     ): List<DiscoveredAudio> {
         val out = mutableListOf<DiscoveredAudio>()
         val projection = mutableListOf(
@@ -373,6 +392,9 @@ class MusicSyncEngine(
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DATA,
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projection.add(MediaStore.Audio.Media.RELATIVE_PATH)
+        }
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.SIZE} > 0"
         val normalizedFolders = selectedFolders.map { it.trimEnd('/').lowercase() }
 
@@ -396,32 +418,48 @@ class MusicSyncEngine(
                 val sizeIdx = c.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                 val albumIdIdx = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val dataIdx = c.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val relPathIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    c.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                } else -1
 
                 while (c.moveToNext()) {
-                    val path = if (dataIdx >= 0 && !c.isNull(dataIdx)) c.getString(dataIdx) else continue
-                    if (path.isNullOrBlank()) continue
-                    if (normalizedFolders.isNotEmpty()) {
-                        val lower = path.lowercase()
-                        if (normalizedFolders.none { lower.startsWith(it) }) continue
-                    }
-                    val f = File(path)
-                    if (!f.exists() && path.startsWith("/")) continue
-                    if (!seenPaths.add(path)) continue
-
                     val mediaId = c.getLong(idIdx)
-                    val displayName = c.getString(nameIdx).orEmpty().ifBlank { f.name }
+                    if (mediaId <= 0L) continue
+                    val rawPath = if (dataIdx >= 0 && !c.isNull(dataIdx)) c.getString(dataIdx) else null
+                    val relPath = if (relPathIdx >= 0 && !c.isNull(relPathIdx)) c.getString(relPathIdx) else null
+                    val contentUriStr = ContentUris.withAppendedId(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        mediaId,
+                    ).toString()
+                    val effectiveSourcePath = rawPath?.takeIf { it.isNotBlank() } ?: contentUriStr
+
+                    if (normalizedFolders.isNotEmpty()) {
+                        val lower = effectiveSourcePath.lowercase()
+                        val relLower = relPath.orEmpty().lowercase()
+                        val matchFolder = normalizedFolders.any { folder ->
+                            lower.startsWith(folder) ||
+                                (relLower.isNotEmpty() && folder.endsWith("/${relLower.trimEnd('/')}"))
+                        }
+                        if (!matchFolder) continue
+                    }
+                    if (!seenKeys.add(effectiveSourcePath)) continue
+
+                    val fileObj = rawPath?.takeIf { it.startsWith("/") }?.let { File(it) }
+                    val displayName = c.getString(nameIdx).orEmpty().ifBlank { fileObj?.name ?: "Track $mediaId" }
                     val (fnArtist, fnTitle) = titleFromFileName(displayName)
                     val rawTitle = c.getString(titleIdx).orEmpty().trim()
                     val rawArtist = c.getString(artistIdx).orEmpty().trim().takeUnless { it == "<unknown>" }.orEmpty()
                     val rawAlbum = c.getString(albumIdx).orEmpty().trim().takeUnless { it == "<unknown>" }.orEmpty()
                     val rawTrack = c.getInt(trackIdx)
                     val trackNo = if (rawTrack > 0) rawTrack % 1000 else null
-                    val folder = f.parentFile?.name?.ifBlank { "Music" } ?: "Music"
+                    val folder = fileObj?.parentFile?.name?.takeIf { it.isNotBlank() }
+                        ?: relPath?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                        ?: "Music"
 
                     out.add(
                         DiscoveredAudio(
                             mediaId = mediaId,
-                            sourcePath = path,
+                            sourcePath = effectiveSourcePath,
                             displayName = displayName,
                             title = rawTitle.ifBlank { fnTitle.ifBlank { displayName } },
                             artist = rawArtist.ifBlank { fnArtist.ifBlank { "Unknown artist" } },
@@ -429,7 +467,9 @@ class MusicSyncEngine(
                             folder = folder,
                             durationSec = (c.getLong(durIdx) / 1000.0).coerceAtLeast(0.0),
                             trackNo = trackNo,
-                            mime = c.getString(mimeIdx).orEmpty().ifBlank { FileRepository.mimeFor(f) },
+                            mime = c.getString(mimeIdx).orEmpty().ifBlank {
+                                fileObj?.let { FileRepository.mimeFor(it) } ?: "audio/*"
+                            },
                             dateModifiedSec = c.getLong(modIdx),
                             sizeBytes = c.getLong(sizeIdx),
                             albumId = if (c.isNull(albumIdIdx)) null else c.getLong(albumIdIdx),
@@ -442,21 +482,37 @@ class MusicSyncEngine(
     }
 
     private fun findRenameCandidate(
-        existingTracks: List<Track>,
+        candidates: List<Track>?,
         item: DiscoveredAudio,
         matchedIds: Set<String>,
     ): Track? {
-        if (item.sizeBytes <= 0L || item.durationSec <= 0.0) return null
-        return existingTracks.firstOrNull { t ->
+        if (candidates.isNullOrEmpty() || item.sizeBytes <= 0L || item.durationSec <= 0.0) return null
+        return candidates.firstOrNull { t ->
             t.id !in matchedIds &&
-                t.sizeBytes == item.sizeBytes &&
-                kotlin.math.abs(t.duration - item.durationSec) < 1.5 &&
+                abs(t.duration - item.durationSec) < 1.5 &&
                 t.title.equals(item.title, ignoreCase = true)
         }
     }
 
     private fun extractCoverIfNeeded(item: DiscoveredAudio, artFile: File, artSize: Int): Boolean {
-        // 1. Fast MediaStore album art URI on supported Android versions
+        // 1. Scoped-storage safe platform thumbnail extraction (API 29+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && item.mediaId != null && item.mediaId > 0L) {
+            val mediaUri = ContentUris.withAppendedId(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                item.mediaId,
+            )
+            val thumbOk = runCatching {
+                val bmp = appContext.contentResolver.loadThumbnail(mediaUri, Size(artSize, artSize), null)
+                try {
+                    downscaleBitmapToFile(bmp, artFile, artSize)
+                } finally {
+                    if (!bmp.isRecycled) bmp.recycle()
+                }
+            }.getOrDefault(false)
+            if (thumbOk) return true
+        }
+
+        // 2. MediaStore album art URI fallback
         if (item.albumId != null && item.albumId > 0L) {
             val albumArtUri = ContentUris.withAppendedId(
                 Uri.parse("content://media/external/audio/albumart"),
@@ -471,11 +527,15 @@ class MusicSyncEngine(
             if (ok) return true
         }
 
-        // 2. Embedded artwork inside the audio file itself
+        // 3. Embedded artwork inside audio file or content URI
         val metaArt = runCatching {
             val retriever = android.media.MediaMetadataRetriever()
             try {
-                retriever.setDataSource(item.sourcePath)
+                if (item.sourcePath.startsWith("content://")) {
+                    retriever.setDataSource(appContext, Uri.parse(item.sourcePath))
+                } else {
+                    retriever.setDataSource(item.sourcePath)
+                }
                 retriever.embeddedPicture
             } finally {
                 runCatching { retriever.release() }
@@ -485,11 +545,8 @@ class MusicSyncEngine(
             return true
         }
 
-        // 3. Clean generated cover fallback (only if missing)
-        if (!artFile.exists()) {
-            paintCoverToFile(item.sourcePath, item.title, artFile, artSize)
-        }
-        return artFile.exists()
+        // Leave artPath null when no cover exists; ArtImage renders crisp monogram without disk bloat.
+        return false
     }
 
     private data class DiscoveredAudio(

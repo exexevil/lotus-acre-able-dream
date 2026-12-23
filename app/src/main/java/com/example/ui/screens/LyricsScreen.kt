@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.LrcParser
 import com.example.data.LyricsHighlightStyle
@@ -72,7 +73,6 @@ import com.example.ui.theme.Velour
 @Composable
 fun LyricsScreen(
     state: VelourUiState,
-    progressSec: Double,
     lyrics: ParsedLyrics?,
     loading: Boolean,
     vm: VelourViewModel,
@@ -81,7 +81,8 @@ fun LyricsScreen(
 ) {
     val t = Velour.tokens
     val s = state.settings
-    val track = state.tracks.firstOrNull { it.id == state.playback.trackId }
+    val track = state.playback.trackId?.let { state.trackById[it] }
+    val progressSec by vm.progressSec.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
     val positionMs = (progressSec * 1000.0).toLong()
@@ -183,6 +184,7 @@ fun LyricsScreen(
                             path = track.artPath,
                             title = track.title,
                             revision = state.artRevision,
+                            targetSizePx = 192,
                             modifier = Modifier.size(40.dp),
                         )
                         Spacer(Modifier.width(10.dp))
