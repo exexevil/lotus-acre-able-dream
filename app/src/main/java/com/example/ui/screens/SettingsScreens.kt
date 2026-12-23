@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.permissions.PermissionManager
 import com.example.data.Accent
 import com.example.data.ArtworkSize
 import com.example.data.ArtworkTransitionStyle
@@ -201,6 +202,7 @@ fun SettingsDetailView(
     onOpenAppSettings: () -> Unit,
 ) {
     val t = Velour.tokens
+    val context = LocalContext.current
     val s = state.settings
     val perms = state.permissions
     LaunchedEffect(page) {
@@ -716,16 +718,37 @@ fun SettingsDetailView(
                         color = t.muted,
                         modifier = Modifier.padding(bottom = 12.dp),
                     )
+                    val notifDetail = when {
+                        !perms.appNotificationsEnabled ->
+                            "App notifications are turned off in Android Settings. Re-enable them to show track info and lock-screen playback controls."
+                        perms.playbackChannelBlocked ->
+                            "The 'Playback controls' notification channel is blocked. Open Channel Settings to restore lock-screen and shade controls."
+                        perms.notificationsRuntimeRequired && !perms.notificationsGranted ->
+                            "Notification permission is off, though Android 13+ still allows active media playback controls. Grant permission for full reliability."
+                        else ->
+                            "Shows the current track, album art, and play/pause/next/previous controls on the lock screen and notification shade."
+                    }
                     PermissionCardRow(
                         title = "Notification Access",
-                        description = "Shows the current track, album art, and play/pause/next/previous controls on the lock screen and notification shade.",
+                        description = notifDetail,
                         granted = perms.notificationsGranted,
-                        primaryLabel = if (perms.notificationsRuntimeRequired) "Enable" else "Settings",
+                        primaryLabel = when {
+                            perms.playbackChannelBlocked || !perms.appNotificationsEnabled -> "Channel settings"
+                            perms.notificationsRuntimeRequired -> "Enable"
+                            else -> "Settings"
+                        },
                         onPrimary = {
-                            if (perms.notificationsRuntimeRequired) onRequestNotifications()
+                            when {
+                                perms.playbackChannelBlocked -> PermissionManager.openPlaybackChannelSettings(context)
+                                !perms.appNotificationsEnabled -> onOpenNotificationSettings()
+                                perms.notificationsRuntimeRequired -> onRequestNotifications()
+                                else -> onOpenNotificationSettings()
+                            }
+                        },
+                        onOpenSettings = {
+                            if (perms.playbackChannelExists) PermissionManager.openPlaybackChannelSettings(context)
                             else onOpenNotificationSettings()
                         },
-                        onOpenSettings = onOpenNotificationSettings,
                     )
                     Spacer(Modifier.height(10.dp))
                     PermissionCardRow(

@@ -1,5 +1,8 @@
 package com.example
 
+import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
@@ -13,18 +16,51 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.media3.session.MediaSessionService
+import androidx.test.core.app.ApplicationProvider
+import com.example.playback.VelourPlaybackService
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class VelourComposeUiTest {
 
-    @get:Rule
+    private val serviceRule = object : ExternalResource() {
+        private var serviceCtrl: ServiceController<VelourPlaybackService>? = null
+
+        override fun before() {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val ctrl = Robolectric.buildService(VelourPlaybackService::class.java).create()
+            serviceCtrl = ctrl
+            val binder = ctrl.get().onBind(Intent(MediaSessionService.SERVICE_INTERFACE))
+            val component = ComponentName(app, VelourPlaybackService::class.java)
+            shadowOf(app).setComponentNameAndServiceForBindService(component, binder)
+            shadowOf(app).setComponentNameAndServiceForBindServiceForIntent(
+                Intent(MediaSessionService.SERVICE_INTERFACE).setComponent(component),
+                component,
+                binder,
+            )
+        }
+
+        override fun after() {
+            serviceCtrl?.destroy()
+            serviceCtrl = null
+        }
+    }
+
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule
+    val ruleChain: RuleChain = RuleChain.outerRule(serviceRule).around(composeRule)
 
     @OptIn(ExperimentalTestApi::class)
     private fun dismissLaunchPromptsIfPresent() {

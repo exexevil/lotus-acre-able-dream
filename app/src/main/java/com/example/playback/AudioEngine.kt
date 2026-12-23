@@ -59,6 +59,7 @@ class AudioEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var exoInstance: ExoPlayer? = null
+    private var sessionPlayerInstance: Player? = null
     private var progressJob: Job? = null
 
     private var queueIds: MutableList<String> = mutableListOf()
@@ -76,6 +77,8 @@ class AudioEngine(
     private var consecutiveErrors = 0
     private var fadeInUntilMs = 0L
     private var suppressPlayerEvents = false
+    private var lastNotifiedHasTrack: Boolean? = null
+    private var lastNotifiedIsPlaying: Boolean? = null
 
     private val _playback = MutableStateFlow(PlaybackState())
     val playback: StateFlow<PlaybackState> = _playback.asStateFlow()
@@ -98,40 +101,87 @@ class AudioEngine(
                 addListener(playerListener)
                 addAnalyticsListener(analyticsListener)
                 exoInstance = this
+                PlaybackDiagnostics.record(DiagCategory.PLAYER, "ExoPlayer created")
             }
     }
 
-    val sessionPlayer: Player by lazy(LazyThreadSafetyMode.NONE) {
-        object : ForwardingPlayer(ensurePlayer()) {
-            override fun getAvailableCommands(): Player.Commands {
-                return super.getAvailableCommands().buildUpon()
-                    .add(Player.COMMAND_SEEK_TO_NEXT)
-                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                    .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-                    .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                    .add(Player.COMMAND_STOP)
-                    .build()
+    val sessionPlayer: Player
+        get() {
+            sessionPlayerInstance?.let { existing ->
+                if (exoInstance != null) return existing
             }
+            val backing = ensurePlayer()
+            val wrapper = object : ForwardingPlayer(backing) {
+                override fun getAvailableCommands(): Player.Commands {
+                    val builder = super.getAvailableCommands().buildUpon()
+                        .add(Player.COMMAND_PLAY_PAUSE)
+                        .add(Player.COMMAND_PREPARE)
+                        .add(Player.COMMAND_SEEK_TO_DEFAULT_POSITION)
+                        .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+                        .add(Player.COMMAND_SEEK_TO_NEXT)
+                        .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                        .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                        .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                        .add(Player.COMMAND_STOP)
+                        .add(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)
+                        .add(Player.COMMAND_GET_METADATA)
+                    return builder.build()
+                }
 
-            override fun isCommandAvailable(command: Int): Boolean = when (command) {
-                Player.COMMAND_SEEK_TO_NEXT,
-                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> hasNextTrack()
-                Player.COMMAND_SEEK_TO_PREVIOUS,
-                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> queueIds.isNotEmpty()
-                Player.COMMAND_STOP -> true
-                else -> super.isCommandAvailable(command)
+                override fun isCommandAvailable(command: Int): Boolean = when (command) {
+                    Player.COMMAND_SEEK_TO_NEXT,
+                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> hasNextTrack()
+                    Player.COMMAND_SEEK_TO_PREVIOUS,
+                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> queueIds.isNotEmpty()
+                    Player.COMMAND_PLAY_PAUSE -> queueIds.isNotEmpty()
+                    Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+                    Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> queueIds.isNotEmpty()
+                    Player.COMMAND_STOP -> true
+                    Player.COMMAND_PREPARE -> true
+                    Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                    Player.COMMAND_GET_METADATA -> true
+                    else -> super.isCommandAvailable(command)
+                }
+
+                override fun prepare() {
+                    if (queueIds.isNotEmpty() &&
+                        (backing.playbackState == Player.STATE_IDLE || backing.mediaItemCount == 0)
+                    ) {
+                        loadCurrent(autoplay = false)
+                    } else {
+                        super.prepare()
+                    }
+                }
+
+                override fun setPlayWhenReady(playWhenReady: Boolean) {
+                    if (playWhenReady) {
+                        playOrResume()
+                    } else {
+                        this@AudioEngine.pause()
+                    }
+                }
+
+                override fun seekToNext() { next() }
+                override fun seekToNextMediaItem() { next() }
+                override fun seekToPrevious() { previous() }
+                override fun seekToPreviousMediaItem() { previous() }
+                override fun play() { playOrResume() }
+                override fun pause() { this@AudioEngine.pause() }
+                override fun stop() { clear() }
+                override fun seekTo(positionMs: Long) { seek(positionMs / 1000.0) }
+                override fun seekToDefaultPosition() { seek(0.0) }
+                override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+                    if (mediaItemIndex == super.getCurrentMediaItemIndex()) {
+                        seek(positionMs / 1000.0)
+                    } else {
+                        val safeMs = positionMs.coerceAtLeast(0L)
+                        seek(safeMs / 1000.0)
+                    }
+                }
             }
-
-            override fun seekToNext() { next() }
-            override fun seekToNextMediaItem() { next() }
-            override fun seekToPrevious() { previous() }
-            override fun seekToPreviousMediaItem() { previous() }
-            override fun play() { if (!playing) toggle() }
-            override fun pause() { this@AudioEngine.pause() }
-            override fun stop() { clear() }
-            override fun seekTo(positionMs: Long) { seek(positionMs / 1000.0) }
+            sessionPlayerInstance = wrapper
+            return wrapper
         }
-    }
 
     private val analyticsListener = object : AnalyticsListener {
         override fun onAudioSessionIdChanged(
@@ -242,6 +292,12 @@ class AudioEngine(
             consecutiveErrors += 1
             preparing = false
             this@AudioEngine.error = "This audio couldn't be played."
+            PlaybackDiagnostics.record(
+                category = DiagCategory.ERROR,
+                message = "Player error encountered",
+                detail = "code=${error.errorCodeName} consecutive=$consecutiveErrors",
+                error = error,
+            )
             val nextIdx = nextTrackIndex()
             if (consecutiveErrors < MAX_CONSECUTIVE_ERRORS && nextIdx != null && playing) {
                 index = nextIdx
@@ -306,7 +362,17 @@ class AudioEngine(
         if (persistSession) {
             persistSession(immediate = immediatePersist)
         }
-        onStateChangedForNotification(pb.trackId != null, pb.playing)
+        val hasTrack = pb.trackId != null
+        if (hasTrack != lastNotifiedHasTrack || pb.playing != lastNotifiedIsPlaying) {
+            lastNotifiedHasTrack = hasTrack
+            lastNotifiedIsPlaying = pb.playing
+            PlaybackDiagnostics.record(
+                category = DiagCategory.PLAYER,
+                message = "Playback state transition",
+                detail = "hasTrack=$hasTrack playing=${pb.playing} preparing=${pb.preparing} queueSize=${pb.queueIds.size}",
+            )
+            onStateChangedForNotification(hasTrack, pb.playing)
+        }
     }
 
     private fun resolvePlayableUri(id: String): Uri? {
@@ -338,19 +404,28 @@ class AudioEngine(
     private fun buildMediaItem(id: String): MediaItem? {
         val uri = resolvePlayableUri(id) ?: return null
         val track = resolveTrack(id)
+        val title = track?.title?.takeIf { it.isNotBlank() } ?: "Unknown title"
+        val artist = track?.artist?.takeIf { it.isNotBlank() } ?: "Unknown artist"
+        val album = track?.album?.takeIf { it.isNotBlank() } ?: "Unknown album"
         val metaBuilder = MediaMetadata.Builder()
-            .setTitle(track?.title ?: "Unknown title")
-            .setArtist(track?.artist ?: "Unknown artist")
-            .setAlbumTitle(track?.album ?: "Unknown album")
+            .setTitle(title)
+            .setDisplayTitle(title)
+            .setArtist(artist)
+            .setSubtitle(artist)
+            .setAlbumTitle(album)
+            .setIsPlayable(true)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
 
         val artPath = track?.artPath
         if (!artPath.isNullOrBlank()) {
-            val artUri = if (artPath.startsWith("content://")) {
-                Uri.parse(artPath)
-            } else {
-                val f = File(artPath)
-                if (f.exists()) Uri.fromFile(f) else null
-            }
+            val artUri = runCatching {
+                if (artPath.startsWith("content://")) {
+                    Uri.parse(artPath)
+                } else {
+                    val f = File(artPath)
+                    if (f.exists() && f.canRead() && f.length() > 0L) Uri.fromFile(f) else null
+                }
+            }.getOrNull()
             if (artUri != null) {
                 metaBuilder.setArtworkUri(artUri)
             }
@@ -538,6 +613,28 @@ class AudioEngine(
         loadCurrent(autoplay)
     }
 
+    fun playOrResume() {
+        if (queueIds.isEmpty()) return
+        val player = ensurePlayer()
+        if (player.playbackState == Player.STATE_IDLE || player.mediaItemCount == 0) {
+            loadCurrent(true)
+            return
+        }
+        if (player.playbackState == Player.STATE_ENDED) {
+            player.seekTo(0L)
+        }
+        if (!playing || !player.playWhenReady) {
+            error = null
+            fadeInUntilMs = 0L
+            player.volume = 1f
+            player.playbackParameters = PlaybackParameters(speed)
+            player.playWhenReady = true
+            playing = true
+            startProgressTicker()
+            emit(persistSession = true)
+        }
+    }
+
     fun toggle() {
         if (queueIds.isEmpty()) return
         val player = ensurePlayer()
@@ -548,17 +645,7 @@ class AudioEngine(
         if (playing) {
             pause()
         } else {
-            if (player.playbackState == Player.STATE_ENDED) {
-                player.seekTo(0L)
-            }
-            error = null
-            fadeInUntilMs = 0L
-            player.volume = 1f
-            player.playbackParameters = PlaybackParameters(speed)
-            player.playWhenReady = true
-            playing = true
-            startProgressTicker()
-            emit(persistSession = true)
+            playOrResume()
         }
     }
 
@@ -758,15 +845,19 @@ class AudioEngine(
 
     fun release() {
         progressJob?.cancel()
+        sessionPlayerInstance = null
         exoInstance?.let { player ->
             runCatching {
                 player.removeListener(playerListener)
                 player.removeAnalyticsListener(analyticsListener)
                 player.release()
+            }.onFailure { err ->
+                PlaybackDiagnostics.recordError(DiagCategory.ERROR, "Failed to release ExoPlayer", err)
             }
         }
         exoInstance = null
         effectsEngine.release()
+        PlaybackDiagnostics.record(DiagCategory.PLAYER, "ExoPlayer released")
     }
 
     companion object {

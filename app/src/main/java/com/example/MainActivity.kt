@@ -10,6 +10,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import com.example.permissions.PermissionManager
+import com.example.playback.PlaybackController
+import com.example.playback.VelourPlaybackService
 import com.example.ui.VelourApp
 import com.example.ui.VelourViewModel
 import com.example.ui.components.ArtworkCache
@@ -101,6 +103,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        VelourPlaybackService.ensureChannel(applicationContext)
         enableEdgeToEdge()
         setContent {
             VelourApp(
@@ -148,6 +151,11 @@ class MainActivity : ComponentActivity() {
                 onOpenAppSettings = { PermissionManager.openAppSettings(this) },
             )
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        PlaybackController.get(applicationContext).ensureServiceConnected()
     }
 
     override fun onResume() {

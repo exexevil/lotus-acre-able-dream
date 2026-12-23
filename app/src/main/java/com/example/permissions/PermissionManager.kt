@@ -11,11 +11,17 @@ import android.os.Environment
 import android.provider.Settings
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
+import com.example.playback.PlaybackDiagnostics
+import com.example.playback.VelourPlaybackService
 
 @Immutable
 data class PermissionSnapshot(
     val notificationsGranted: Boolean = true,
     val notificationsRuntimeRequired: Boolean = false,
+    val appNotificationsEnabled: Boolean = true,
+    val playbackChannelExists: Boolean = false,
+    val playbackChannelBlocked: Boolean = false,
+    val playbackChannelImportance: Int = NotificationManager.IMPORTANCE_UNSPECIFIED,
     val allFilesGranted: Boolean = false,
     val allFilesSpecialAccess: Boolean = false,
     val mediaAudioGranted: Boolean = false,
@@ -23,6 +29,9 @@ data class PermissionSnapshot(
 ) {
     val canBrowseStorage: Boolean
         get() = allFilesGranted || (mediaAudioGranted && !allFilesSpecialAccess)
+
+    val mediaControlsLikelyVisible: Boolean
+        get() = appNotificationsEnabled && !playbackChannelBlocked
 }
 
 object PermissionManager {
@@ -34,16 +43,11 @@ object PermissionManager {
         }
 
     fun hasNotificationPermission(context: Context): Boolean {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        val channelEnabled = manager?.areNotificationsEnabled() ?: true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val runtimeGranted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-            return runtimeGranted && channelEnabled
+        val diag = PlaybackDiagnostics.inspectNotificationState(context)
+        if (diag.runtimePermissionRequired) {
+            return diag.runtimePermissionGranted && diag.appNotificationsEnabled && !diag.channelBlocked
         }
-        return channelEnabled
+        return diag.appNotificationsEnabled && !diag.channelBlocked
     }
 
     private fun isExternalStorageManagerSafe(): Boolean =
@@ -81,14 +85,26 @@ object PermissionManager {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun snapshot(context: Context): PermissionSnapshot = PermissionSnapshot(
-        notificationsGranted = hasNotificationPermission(context),
-        notificationsRuntimeRequired = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-        allFilesGranted = hasAllFilesAccess(context),
-        allFilesSpecialAccess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
-        mediaAudioGranted = hasMediaAudioAccess(context),
-        mediaAudioPermissionName = mediaPermissionForApi(),
-    )
+    fun snapshot(context: Context): PermissionSnapshot {
+        val notif = PlaybackDiagnostics.inspectNotificationState(context)
+        val granted = if (notif.runtimePermissionRequired) {
+            notif.runtimePermissionGranted && notif.appNotificationsEnabled && !notif.channelBlocked
+        } else {
+            notif.appNotificationsEnabled && !notif.channelBlocked
+        }
+        return PermissionSnapshot(
+            notificationsGranted = granted,
+            notificationsRuntimeRequired = notif.runtimePermissionRequired,
+            appNotificationsEnabled = notif.appNotificationsEnabled,
+            playbackChannelExists = notif.channelExists,
+            playbackChannelBlocked = notif.channelBlocked,
+            playbackChannelImportance = notif.channelImportance,
+            allFilesGranted = hasAllFilesAccess(context),
+            allFilesSpecialAccess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+            mediaAudioGranted = hasMediaAudioAccess(context),
+            mediaAudioPermissionName = mediaPermissionForApi(),
+        )
+    }
 
     fun openNotificationSettings(context: Context) {
         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -99,6 +115,19 @@ object PermissionManager {
             appDetailsIntent(context)
         }
         startSafely(context, intent) { startSafely(context, appDetailsIntent(context)) }
+    }
+
+    fun openPlaybackChannelSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            VelourPlaybackService.ensureChannel(context)
+            val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                putExtra(Settings.EXTRA_CHANNEL_ID, VelourPlaybackService.CHANNEL_ID)
+            }
+            startSafely(context, intent) { openNotificationSettings(context) }
+        } else {
+            openNotificationSettings(context)
+        }
     }
 
     fun openAllFilesAccessSettings(context: Context) {
